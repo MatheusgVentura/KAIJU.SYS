@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@theme {
+  /* Paleta oficial KAIJU.SYS */
+  --color-void-black: #050608;
+  --color-obsidian: #0d1015;
+  --color-obsidian-elevated: #131820;
+  --color-titanium-border: #232b38;
+  --color-titanium-slate: #5a6577;
+  --color-titanium-muted: #94a3b8;
+  --color-ice-white: #f1f5f9;
+  --color-kaiju-cyan: #00f0ff;
+  --color-status-ok: #00e599;
+  --color-status-warn: #ffb800;
+  --color-status-danger: #ff3b5c;
+
+  /* Tipografia */
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: var(--color-void-black);
+    color: var(--color-ice-white);
+    font-family: var(--font-sans);
+  }
+}
+
+.tabular-metrics {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

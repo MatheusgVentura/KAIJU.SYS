@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/kaiju-logo.jpg" alt="KAIJU.SYS Logo" width="180" />
+  <img src="assets/kaiju-logo.png" alt="KAIJU.SYS Logo" width="180" />
 </p>
 
 <h1 align="center">KAIJU.SYS</h1>

@@ -3,9 +3,9 @@ export default function App() {
     <main className="flex h-screen w-screen items-center justify-center bg-void-black p-8 text-ice-white">
       <div className="flex max-w-md flex-col items-center gap-5 rounded-2xl border border-titanium-border bg-obsidian p-8 text-center shadow-2xl">
         <img
-          src="/kaiju-logo.jpg"
+          src="/kaiju-logo.png"
           alt="KAIJU.SYS"
-          className="h-20 w-20 rounded-2xl border border-kaiju-cyan/40 object-cover shadow-[0_0_24px_rgba(0,240,255,0.18)]"
+          className="h-24 w-24 object-contain drop-shadow-[0_0_20px_rgba(0,240,255,0.22)]"
         />
         <div className="space-y-1.5">
           <h1 className="font-display text-2xl font-bold tracking-wide text-ice-white">

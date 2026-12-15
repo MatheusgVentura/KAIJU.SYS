@@ -16,34 +16,41 @@
 
 ---
 
-## 2. Identidade Visual & Estética
+## 2. Identidade Visual & Direção Artística (Regra Permanente)
 
-Baseada na logo oficial em `assets/kaiju-logo.jpg` (cabeça geométrica de Kaiju em branco gelo/titânio com olhos ciano elétrico sobre fundo preto absoluto).
+Baseada na logo oficial recortada em `assets/kaiju-logo.png` (cabeça geométrica de Kaiju em branco gelo/titânio com olhos azul clarinho, sem fundo preto).
 
-### Paleta de Cores
+### Direção Artística (Obrigatória em toda tela, aba ou componente)
+- **Estética:** fusão de **Swiss Design**, **minimalismo industrial**, **precisão tecnológica** e **sofisticação editorial** (referências de rigor e refinamento: Linear, Raycast, Arc, Vercel e softwares da Teenage Engineering — sem copiar suas interfaces, mantendo identidade própria **KAIJU.SYS**).
+- **Paleta enxuta (Regra 90 / 8 / 2):** predominantemente neutra e silenciosa, com **um único acento azul clarinho** (`#38E8FF`) usado com precisão cirúrgica e **sinalização âmbar/vermelha apenas quando há alerta real** (o estado saudável é silencioso, não verde neon).
 
 | Token | Hex | Uso |
 |---|---|---|
-| `void-black` | `#050608` | Background principal do app |
-| `obsidian` | `#0D1015` | Superfícies, sidebar e cards principais |
-| `obsidian-elevated` | `#131820` | Cards elevados, inputs, blocos de código/log |
-| `titanium-border` | `#232B38` | Bordas sutis e divisores |
-| `titanium-slate` | `#5A6577` | Textos secundários, labels e ícones inativos |
-| `ice-white` | `#F1F5F9` | Texto principal e valores em destaque |
-| `kaiju-cyan` | `#00F0FF` | Cor assinatura (estados ativos, gráficos, CTAs, glow sutil) |
-| `status-ok` | `#00E599` | Saudável / ação aprovada / risco baixo |
-| `status-warn` | `#FFB800` | Atenção / risco médio |
-| `status-danger` | `#FF3B5C` | Crítico / temperatura alta / risco alto |
+| `canvas` | `#08090C` | Fundo principal do aplicativo |
+| `surface` | `#0C0E13` | Rail lateral e painéis secundários |
+| `elevated` | `#12161F` | Estados de foco, hover sutil e áreas interativas |
+| `hairline` | `#1C2028` | Divisores estruturais `1px` |
+| `ink-primary` | `#F2F4F8` | Texto principal e métricas em destaque |
+| `ink-secondary` | `#8A93A2` | Textos de apoio e contexto humano |
+| `ink-tertiary` | `#525A68` | Micro-labels técnicas em caixa alta (`10px`, tracking largo) |
+| `kaiju-blue` | `#38E8FF` | Único acento principal (indicador ativo, destaque primário, ação crítica) |
+| `signal-warn` | `#E5A024` | Exclusivo para alertas reais (ex: disco quase cheio, temp. elevada) |
+| `signal-danger` | `#E5484D` | Exclusivo para falhas ou risco crítico |
 
-### Direção de UI & Experiência (UX)
-- **Dark mode nativo**, visual técnico de precisão (vibe software de hardware flagship).
+### Composição, Hierarquia & Tolerância Zero a AI Slop
+- **Estrutura sem excesso de caixas:** separar seções por **ritmo tipográfico, escala, espaço negativo e divisores hairline `1px`**, não por grades previsíveis de cards arredondados.
+- **Tolerância ZERO a AI Slop — expressamente proibido:**
+  - Cards dentro de cards ou transformar todo elemento em caixa arredondada.
+  - Gradientes genéricos, excesso de neon, glow exagerado, glassmorphism ou sombras pesadas.
+  - Estética gamer/cyberpunk caricata ou templates genéricos de dashboard SaaS.
+  - Badges/pills decorativos, ícones ou textos de preenchimento sem função real.
+  - Emojis como elementos de interface ou animações sem finalidade funcional.
+- **Raios de curvatura moderados e consistentes:** `4px` a `6px` (precisão industrial), nunca bolhas genéricas.
+- **Visualizações autorais:** indicadores e barras segmentadas personalizadas com tipografia monoespaçada (`JetBrains Mono`, `tabular-nums`) + títulos geométricos (`Space Grotesk`) + corpo legível (`Plus Jakarta Sans`).
 - **Intuitivo para iniciantes, poderoso para avançados:**
-  - **Camada Humana primeiro:** diagnósticos em português claro (*"Saudável"*, *"Esquentando"*, *"Memória quase cheia"*), semáforo de cores e tooltips explicativos (*"O que é isso?"*) para quem não entende de hardware.
-  - **Detalhes técnicos sob demanda:** visão avançada expansível (estilo CPU-Z / GPU-Z / HWInfo) sem poluir a tela principal.
-  - **Chat IA guiado:** atalhos prontos de 1 clique (*"Meu PC está lento"*, *"Preparar para jogos"*, *"Checar temperaturas"*).
-  - **Action Cards claros:** exibem primeiro impacto prático, nível de risco e se é reversível; detalhes técnicos/PowerShell ficam recolhidos sob demanda.
-- **Tipografia:** sans-serif geométrica limpa para UI + **monospace** com `tabular-nums` para frequências, temperaturas, uso de RAM/GPU e logs.
-- **Ícones do app:** gerar via `tauri icon assets/kaiju-logo.jpg` (ou PNG derivado).
+  - **Camada Humana primeiro:** leitura imediata da saúde do PC em poucos segundos, em português claro, com modo **Simples / Técnico** sem poluição visual.
+  - **IA integrada naturalmente:** conversa editorial limpa + proposta de otimização clara (impacto prático, risco, reversibilidade e ação técnica expansível sob demanda).
+  - **Estados completos:** hover, focus, active, loading, warning, error, success e empty state com o mesmo rigor visual.
 
 ---
 

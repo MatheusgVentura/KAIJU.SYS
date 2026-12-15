@@ -46,7 +46,8 @@ Baseada na logo oficial recortada em `assets/kaiju-logo.png` (cabeça geométric
   - Badges/pills decorativos, ícones ou textos de preenchimento sem função real.
   - Emojis como elementos de interface ou animações sem finalidade funcional.
 - **Raios de curvatura moderados e consistentes:** `4px` a `6px` (precisão industrial), nunca bolhas genéricas.
-- **Visualizações autorais:** indicadores e barras segmentadas personalizadas com tipografia monoespaçada (`JetBrains Mono`, `tabular-nums`) + títulos geométricos (`Space Grotesk`) + corpo legível (`Plus Jakarta Sans`).
+- **Visualizações autorais:** indicadores e barras segmentadas personalizadas com tipografia **Geist** (interface e títulos) + **Geist Mono** (`tabular-nums` para métricas, labels técnicas e logs).
+- **Navegação superior limpa:** barra de navegação no topo (`Saúde do PC`, `Especialista IA`, `Auditoria`, `Preferências`) sem enumerações e sem sidebar lateral desperdiçando espaço horizontal, acompanhada de status bar discreta no rodapé da janela.
 - **Intuitivo para iniciantes, poderoso para avançados:**
   - **Camada Humana primeiro:** leitura imediata da saúde do PC em poucos segundos, em português claro, com modo **Simples / Técnico** sem poluição visual.
   - **IA integrada naturalmente:** conversa editorial limpa + proposta de otimização clara (impacto prático, risco, reversibilidade e ação técnica expansível sob demanda).

@@ -265,17 +265,34 @@ export function PreferencesView({
                 Mostra diagnósticos em linguagem humana ao abrir o app
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                onChangeDefaultViewMode(
-                  defaultViewMode === "simple" ? "technical" : "simple",
-                )
-              }
-              className="tabular-metrics cursor-pointer rounded-[4px] border border-hairline bg-surface px-2.5 py-1 text-[11px] font-medium text-ink-primary transition-colors hover:border-kaiju-blue"
+            <div
+              className="inline-flex items-center rounded-[4px] border border-hairline bg-canvas p-[2px]"
+              role="group"
+              aria-label="Modo de exibição da interface"
             >
-              {defaultViewMode === "simple" ? "Simples" : "Técnico"}
-            </button>
+              <button
+                type="button"
+                onClick={() => onChangeDefaultViewMode("simple")}
+                className={`cursor-pointer rounded-[3px] px-3 py-1 text-[11px] font-medium transition-colors ${
+                  defaultViewMode === "simple"
+                    ? "bg-elevated text-ink-primary"
+                    : "text-ink-secondary hover:text-ink-primary"
+                }`}
+              >
+                Simples
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeDefaultViewMode("technical")}
+                className={`cursor-pointer rounded-[3px] px-3 py-1 text-[11px] font-medium transition-colors ${
+                  defaultViewMode === "technical"
+                    ? "bg-elevated text-ink-primary"
+                    : "text-ink-secondary hover:text-ink-primary"
+                }`}
+              >
+                Técnico
+              </button>
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-4 py-4.5">

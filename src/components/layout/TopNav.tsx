@@ -1,32 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Square, X } from "lucide-react";
-import type { TabId, ViewMode } from "../../types/system";
+import type { TabId } from "../../types/system";
 
 interface TopNavProps {
   activeTab: TabId;
   onTabChange: (tab: TabId) => void;
-  viewMode: ViewMode;
-  onViewModeChange: (mode: ViewMode) => void;
-  activeModelName: string;
-  isProviderConnected: boolean;
 }
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "health", label: "Saúde do PC" },
   { id: "ai", label: "Especialista IA" },
   { id: "audit", label: "Auditoria" },
-  { id: "preferences", label: "Preferências" },
+  { id: "preferences", label: "Configurações" },
 ];
 
-export function TopNav({
-  activeTab,
-  onTabChange,
-  viewMode,
-  onViewModeChange,
-  activeModelName,
-  isProviderConnected,
-}: TopNavProps) {
+export function TopNav({ activeTab, onTabChange }: TopNavProps) {
   const navRef = useRef<HTMLElement | null>(null);
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
     health: null,
@@ -124,7 +113,7 @@ export function TopNav({
       }}
       className="grid h-[54px] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-hairline bg-surface pl-7 select-none"
     >
-      {/* Coluna 1 (Esquerda fixa): Marca */}
+      {/* Coluna 1 (Esquerda): Marca */}
       <div data-tauri-drag-region className="flex h-full items-center justify-start">
         <button
           type="button"
@@ -142,11 +131,11 @@ export function TopNav({
         </button>
       </div>
 
-      {/* Coluna 2 (Centro estático): 4 Abas com elevação suave + brilho (sem quadrado) */}
+      {/* Coluna 2 (Centro estático e espaçoso): 4 Abas com elevação + brilho */}
       <nav
         ref={navRef}
         aria-label="Navegação principal"
-        className="relative flex h-full items-center gap-7"
+        className="relative flex h-full items-center gap-8"
       >
         {TABS.map((tab) => {
           const isActive = activeTab === tab.id;
@@ -190,60 +179,12 @@ export function TopNav({
         />
       </nav>
 
-      {/* Coluna 3 (Direita padronizada + controles nativos minimalistas da janela) */}
+      {/* Coluna 3 (Direita limpa): apenas controles minimalistas da janela */}
       <div
         data-tauri-drag-region
-        className="flex h-full items-center justify-end gap-3"
+        className="flex h-full items-center justify-end"
       >
-        {/* Seletor global Simples / Técnico */}
-        <div
-          className="inline-flex items-center rounded-[4px] border border-hairline bg-canvas p-[2px]"
-          role="group"
-          aria-label="Modo de visualização global"
-        >
-          <button
-            type="button"
-            onClick={() => onViewModeChange("simple")}
-            className={`cursor-pointer rounded-[3px] px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 ${
-              viewMode === "simple"
-                ? "bg-elevated text-ink-primary"
-                : "text-ink-secondary hover:text-ink-primary"
-            }`}
-          >
-            Simples
-          </button>
-          <button
-            type="button"
-            onClick={() => onViewModeChange("technical")}
-            className={`cursor-pointer rounded-[3px] px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 ${
-              viewMode === "technical"
-                ? "bg-elevated text-ink-primary"
-                : "text-ink-secondary hover:text-ink-primary"
-            }`}
-          >
-            Técnico
-          </button>
-        </div>
-
-        {/* Status clicável da IA */}
-        <button
-          type="button"
-          onClick={() => onTabChange("preferences")}
-          title="Gerenciar provedor de IA e chaves em Preferências"
-          className="flex cursor-pointer items-center gap-2 rounded-[4px] px-2 py-1 transition-colors hover:bg-elevated/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
-        >
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              isProviderConnected ? "bg-kaiju-blue" : "bg-ink-tertiary"
-            }`}
-          />
-          <span className="tabular-metrics text-[11px] font-medium text-ink-secondary transition-colors hover:text-ink-primary">
-            {isProviderConnected ? activeModelName : "IA desconectada"}
-          </span>
-        </button>
-
-        {/* Controles customizados da janela Windows (estilo Battle.net / Antigravity) */}
-        <div className="ml-1 flex h-full items-center border-l border-hairline">
+        <div className="flex h-full items-center">
           <button
             type="button"
             onClick={handleMinimize}

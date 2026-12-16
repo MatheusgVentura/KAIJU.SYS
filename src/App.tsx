@@ -157,14 +157,7 @@ export default function App() {
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-ink-primary">
-      <TopNav
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        activeModelName={activeProvider.defaultModel}
-        isProviderConnected={activeProvider.connected}
-      />
+      <TopNav activeTab={activeTab} onTabChange={setActiveTab} />
 
       <main className="flex flex-1 flex-col overflow-hidden">
         {activeTab === "health" && (

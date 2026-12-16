@@ -80,7 +80,7 @@ function buildSimulatedReply(userPrompt: string): {
         "Selecionando ajustes com ganho real",
       ],
       answer:
-        "Hoje sua memória RAM está tranquila (48% de 32 GB), com o Google Chrome usando 2.40 GB em 14 abas. Para deixar o sistema ainda mais ágil ao ligar, o maior ganho real costuma vir de desabilitar apps pesados na inicialização do Windows (como Spotify, Discord e launchers secundários).\n\nNa Fase 3, vou analisar seus dados reais ao vivo usando a chave da IA que você configurou em Preferências.",
+        "Hoje sua memória RAM está tranquila (48% de 32 GB), com o Google Chrome usando 2.40 GB em 14 abas. Para deixar o sistema ainda mais ágil ao ligar, o maior ganho real costuma vir de desabilitar apps pesados na inicialização do Windows (como Spotify, Discord e launchers secundários).\n\nNa Fase 3, vou analisar seus dados reais ao vivo usando a chave da IA que você configurou em Configurações.",
     };
   }
   return {

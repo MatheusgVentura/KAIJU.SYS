@@ -87,23 +87,18 @@ struct CachedSlowMetrics {
 pub struct TelemetryState {
     sys: Mutex<System>,
     disks: Mutex<Disks>,
-    components: Mutex<Components>,
+    components: Mutex<Option<Components>>,
     slow: Mutex<CachedSlowMetrics>,
 }
 
 impl TelemetryState {
     pub fn new() -> Self {
-        let mut sys = System::new_all();
-        sys.refresh_cpu_usage();
-        sys.refresh_memory();
-
-        let disks = Disks::new_with_refreshed_list();
-        let components = Components::new_with_refreshed_list();
-
+        // IMPORTANTE: não inicializar `Components` aqui (main thread), pois no Windows
+        // ele inicia COM em modo MTA e conflita com `OleInitialize` (STA) da janela Tauri.
         Self {
-            sys: Mutex::new(sys),
-            disks: Mutex::new(disks),
-            components: Mutex::new(components),
+            sys: Mutex::new(System::new()),
+            disks: Mutex::new(Disks::new()),
+            components: Mutex::new(None),
             slow: Mutex::new(CachedSlowMetrics {
                 last_power_check: None,
                 power_plan: "Equilibrado".to_string(),
@@ -148,12 +143,13 @@ impl TelemetryState {
         let logical_cores = cpus.len().max(1);
         let physical_cores = sys.physical_core_count().unwrap_or(logical_cores);
 
-        // Temperatura de CPU via sysinfo::Components (quando exposta pelo sistema)
+        // Temperatura de CPU via sysinfo::Components (inicializado lazy em worker thread)
         let cpu_temp = {
-            let mut comps = self
+            let mut comps_guard = self
                 .components
                 .lock()
                 .expect("telemetry components mutex poisoned");
+            let comps = comps_guard.get_or_insert_with(Components::new_with_refreshed_list);
             comps.refresh(false);
             comps
                 .iter()
@@ -229,10 +225,10 @@ impl TelemetryState {
         let uptime_seconds = System::uptime();
         drop(sys);
 
-        // Discos
+        // Discos (refresh_list garante que a lista inicial seja carregada na primeira coleta)
         let disks_vec: Vec<DiskSnapshot> = {
             let mut disks = self.disks.lock().expect("telemetry disks mutex poisoned");
-            disks.refresh(false);
+            disks.refresh(true);
             disks
                 .iter()
                 .filter(|d| d.total_space() > 0)

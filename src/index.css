@@ -182,21 +182,12 @@ html.light .kaiju-logo-mark {
   }
 }
 
-@keyframes kaiju-liquid-front {
+@keyframes kaiju-ring-flow {
   from {
-    transform: translate3d(0, 0, 0);
+    transform: rotate(0deg);
   }
   to {
-    transform: translate3d(-50%, 0, 0);
-  }
-}
-
-@keyframes kaiju-liquid-back {
-  from {
-    transform: translate3d(-50%, 0, 0);
-  }
-  to {
-    transform: translate3d(0, 0, 0);
+    transform: rotate(360deg);
   }
 }
 
@@ -214,13 +205,9 @@ html.light .kaiju-logo-mark {
   animation: kaiju-breathe 4.2s ease-in-out infinite;
 }
 
-.gauge-liquid-front {
-  animation: kaiju-liquid-front 6.5s linear infinite;
-  will-change: transform;
-}
-
-.gauge-liquid-back {
-  animation: kaiju-liquid-back 9.5s linear infinite;
+.gauge-ring-flow {
+  transform-origin: 108px 108px;
+  animation: kaiju-ring-flow 5.5s linear infinite;
   will-change: transform;
 }
 
@@ -228,48 +215,41 @@ html.light .kaiju-logo-mark {
   .gauge-orbit,
   .gauge-orbit-hover,
   .gauge-breathe,
-  .gauge-liquid-front,
-  .gauge-liquid-back,
-  .aurora-smoke-a,
-  .aurora-smoke-b {
+  .gauge-ring-flow,
+  .aurora-flow-a,
+  .aurora-flow-b {
     animation: none;
   }
 }
 
 /* =====================================================
-   Ondas Horizontais Fluidas KAIJU (100% CSS + SVG leve)
+   Fluxo Horizontal Contínuo KAIJU (loop infinito sem costura)
    ===================================================== */
-@keyframes kaiju-smoke-a {
-  0% {
-    transform: translate3d(-6%, -2%, 0) scale(1.04);
+@keyframes kaiju-flow-a {
+  from {
+    transform: translate3d(0, 0, 0);
   }
-  50% {
-    transform: translate3d(6%, 2%, 0) scale(1.08);
-  }
-  100% {
-    transform: translate3d(-3%, 3%, 0) scale(1.05);
+  to {
+    transform: translate3d(-50%, 0, 0);
   }
 }
 
-@keyframes kaiju-smoke-b {
-  0% {
-    transform: translate3d(6%, 2%, 0) scale(1.06);
+@keyframes kaiju-flow-b {
+  from {
+    transform: translate3d(-50%, 0, 0);
   }
-  50% {
-    transform: translate3d(-6%, -2%, 0) scale(1.02);
-  }
-  100% {
-    transform: translate3d(4%, -3%, 0) scale(1.07);
+  to {
+    transform: translate3d(0, 0, 0);
   }
 }
 
-.aurora-smoke-a {
-  animation: kaiju-smoke-a 24s ease-in-out infinite alternate;
+.aurora-flow-a {
+  animation: kaiju-flow-a 16s linear infinite;
   will-change: transform;
 }
 
-.aurora-smoke-b {
-  animation: kaiju-smoke-b 32s ease-in-out infinite alternate;
+.aurora-flow-b {
+  animation: kaiju-flow-b 24s linear infinite;
   will-change: transform;
 }
 

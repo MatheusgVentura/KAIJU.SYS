@@ -13,7 +13,7 @@ interface FluidPalette {
 
 const DARK_PALETTES: Record<HealthAuroraStatus, FluidPalette> = {
   healthy: {
-    deep: "#0E2D5A",
+    deep: "#0D2B54",
     mid: "#0E7490",
     bright: "#38E8FF",
     mist: "#BAE6FD",
@@ -53,7 +53,11 @@ const LIGHT_PALETTES: Record<HealthAuroraStatus, FluidPalette> = {
   },
 };
 
-function HorizontalFluidLayer({
+/**
+ * Gera uma camada de 200% de largura com duas repetições perfeitamente
+ * contínuas (x=0..600 e x=600..1200) para deslizar em fluxo infinito sem salto.
+ */
+function SeamlessFlowLayer({
   palette,
   idPrefix,
   variant,
@@ -64,91 +68,98 @@ function HorizontalFluidLayer({
   variant: "a" | "b";
   opacity: number;
 }) {
+  const tileContent = (offsetX: number) =>
+    variant === "a" ? (
+      <g transform={`translate(${offsetX}, 0)`}>
+        {/* Faixa superior */}
+        <path
+          d="M 0 130 C 150 70, 300 190, 450 130 C 525 100, 565 115, 600 130 L 600 240 C 565 255, 525 270, 450 240 C 300 180, 150 300, 0 240 Z"
+          fill={`url(#${idPrefix}-g1)`}
+        />
+        {/* Faixa central atrás do medidor */}
+        <path
+          d="M 0 350 C 150 410, 300 290, 450 350 C 525 380, 565 365, 600 350 L 600 465 C 565 480, 525 495, 450 465 C 300 405, 150 525, 0 465 Z"
+          fill={`url(#${idPrefix}-g2)`}
+        />
+        {/* Faixa inferior */}
+        <path
+          d="M 0 580 C 150 520, 300 640, 450 580 C 525 550, 565 565, 600 580 L 600 695 C 565 710, 525 725, 450 695 C 300 635, 150 755, 0 695 Z"
+          fill={`url(#${idPrefix}-g1)`}
+        />
+      </g>
+    ) : (
+      <g transform={`translate(${offsetX}, 0)`}>
+        {/* Correntes mais finas e rápidas fluindo no sentido oposto */}
+        <path
+          d="M 0 195 C 150 145, 300 245, 450 195 C 525 170, 565 182, 600 195"
+          stroke={`url(#${idPrefix}-g2)`}
+          strokeWidth="26"
+          fill="none"
+        />
+        <path
+          d="M 0 405 C 150 455, 300 355, 450 405 C 525 430, 565 418, 600 405"
+          stroke={`url(#${idPrefix}-g1)`}
+          strokeWidth="28"
+          fill="none"
+        />
+        <path
+          d="M 0 620 C 150 570, 300 670, 450 620 C 525 595, 565 607, 600 620"
+          stroke={`url(#${idPrefix}-g2)`}
+          strokeWidth="24"
+          fill="none"
+        />
+      </g>
+    );
+
   return (
-    <svg
-      viewBox="0 0 600 760"
-      preserveAspectRatio="xMidYMid slice"
-      className={`absolute inset-[-10%] h-[120%] w-[120%] ${
-        variant === "a" ? "aurora-smoke-a" : "aurora-smoke-b"
+    <div
+      className={`absolute top-0 bottom-0 left-0 flex w-[200%] ${
+        variant === "a" ? "aurora-flow-a" : "aurora-flow-b"
       }`}
       style={{
         opacity,
-        filter: variant === "a" ? "blur(26px)" : "blur(16px)",
+        filter: variant === "a" ? "blur(24px)" : "blur(14px)",
       }}
     >
-      <defs>
-        <linearGradient
-          id={`${idPrefix}-h1`}
-          x1="0%"
-          y1="50%"
-          x2="100%"
-          y2="50%"
-        >
-          <stop offset="0%" stopColor={palette.deep} stopOpacity="0.25" />
-          <stop offset="30%" stopColor={palette.mid} stopOpacity="0.78" />
-          <stop offset="65%" stopColor={palette.bright} stopOpacity="0.62" />
-          <stop offset="100%" stopColor={palette.deep} stopOpacity="0.2" />
-        </linearGradient>
+      <svg
+        viewBox="0 0 1200 760"
+        preserveAspectRatio="none"
+        className="h-full w-full"
+      >
+        <defs>
+          <linearGradient
+            id={`${idPrefix}-g1`}
+            x1="0%"
+            y1="50%"
+            x2="100%"
+            y2="50%"
+          >
+            <stop offset="0%" stopColor={palette.deep} stopOpacity="0.45" />
+            <stop offset="25%" stopColor={palette.mid} stopOpacity="0.8" />
+            <stop offset="50%" stopColor={palette.bright} stopOpacity="0.65" />
+            <stop offset="75%" stopColor={palette.mid} stopOpacity="0.8" />
+            <stop offset="100%" stopColor={palette.deep} stopOpacity="0.45" />
+          </linearGradient>
 
-        <linearGradient
-          id={`${idPrefix}-h2`}
-          x1="100%"
-          y1="50%"
-          x2="0%"
-          y2="50%"
-        >
-          <stop offset="0%" stopColor={palette.mist} stopOpacity="0.45" />
-          <stop offset="45%" stopColor={palette.bright} stopOpacity="0.55" />
-          <stop offset="85%" stopColor={palette.deep} stopOpacity="0.68" />
-          <stop offset="100%" stopColor={palette.deep} stopOpacity="0.15" />
-        </linearGradient>
-      </defs>
+          <linearGradient
+            id={`${idPrefix}-g2`}
+            x1="0%"
+            y1="50%"
+            x2="100%"
+            y2="50%"
+          >
+            <stop offset="0%" stopColor={palette.mid} stopOpacity="0.6" />
+            <stop offset="30%" stopColor={palette.bright} stopOpacity="0.7" />
+            <stop offset="50%" stopColor={palette.mist} stopOpacity="0.5" />
+            <stop offset="75%" stopColor={palette.deep} stopOpacity="0.7" />
+            <stop offset="100%" stopColor={palette.mid} stopOpacity="0.6" />
+          </linearGradient>
+        </defs>
 
-      {variant === "a" ? (
-        <>
-          {/* Faixa horizontal superior */}
-          <path
-            d="M -60 110 C 110 55, 240 165, 390 115 C 500 80, 560 135, 660 95 L 660 225 C 540 265, 420 190, 290 235 C 160 280, 60 205, -60 240 Z"
-            fill={`url(#${idPrefix}-h1)`}
-          />
-          {/* Faixa horizontal central (preenche suavemente atrás do medidor!) */}
-          <path
-            d="M -60 325 C 100 285, 220 385, 360 335 C 480 295, 550 355, 660 320 L 660 445 C 530 485, 410 415, 270 455 C 140 490, 40 420, -60 455 Z"
-            fill={`url(#${idPrefix}-h2)`}
-          />
-          {/* Faixa horizontal inferior */}
-          <path
-            d="M -60 555 C 120 505, 250 610, 400 560 C 510 525, 570 575, 660 545 L 660 685 C 530 720, 390 645, 250 690 C 120 730, 30 665, -60 695 Z"
-            fill={`url(#${idPrefix}-h1)`}
-          />
-        </>
-      ) : (
-        <>
-          {/* Ondas horizontais finas e fluidas distribuídas por toda a altura */}
-          <path
-            d="M -50 185 C 100 135, 220 230, 370 180 C 490 140, 560 205, 650 170"
-            stroke={`url(#${idPrefix}-h2)`}
-            strokeWidth="28"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <path
-            d="M -50 385 C 110 340, 230 430, 380 380 C 500 340, 570 400, 650 370"
-            stroke={`url(#${idPrefix}-h1)`}
-            strokeWidth="30"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <path
-            d="M -50 595 C 95 550, 235 645, 385 595 C 500 555, 565 615, 650 585"
-            stroke={`url(#${idPrefix}-h2)`}
-            strokeWidth="26"
-            strokeLinecap="round"
-            fill="none"
-          />
-        </>
-      )}
-    </svg>
+        {tileContent(0)}
+        {tileContent(600)}
+      </svg>
+    </div>
   );
 }
 
@@ -161,38 +172,38 @@ export function AmbientAurora({ status = "healthy" }: AmbientAuroraProps) {
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
     >
-      {/* Camadas para Modo Escuro */}
+      {/* Modo Escuro */}
       <div className="aurora-dark-only absolute inset-0 transition-opacity duration-500">
-        <HorizontalFluidLayer
+        <SeamlessFlowLayer
           palette={darkPal}
           idPrefix={`dk-a-${status}`}
           variant="a"
           opacity={0.44}
         />
-        <HorizontalFluidLayer
+        <SeamlessFlowLayer
           palette={darkPal}
           idPrefix={`dk-b-${status}`}
           variant="b"
-          opacity={0.32}
+          opacity={0.34}
         />
         <div
           className="absolute inset-0"
           style={{
             background:
-              "radial-gradient(ellipse 82% 72% at 50% 48%, rgba(12, 14, 19, 0.34) 0%, rgba(12, 14, 19, 0.18) 60%, rgba(12, 14, 19, 0.62) 100%)",
+              "radial-gradient(ellipse 84% 76% at 50% 48%, rgba(12, 14, 19, 0.30) 0%, rgba(12, 14, 19, 0.16) 62%, rgba(12, 14, 19, 0.62) 100%)",
           }}
         />
       </div>
 
-      {/* Camadas adaptadas para Modo Claro */}
+      {/* Modo Claro */}
       <div className="aurora-light-only absolute inset-0 transition-opacity duration-500">
-        <HorizontalFluidLayer
+        <SeamlessFlowLayer
           palette={lightPal}
           idPrefix={`lt-a-${status}`}
           variant="a"
           opacity={0.28}
         />
-        <HorizontalFluidLayer
+        <SeamlessFlowLayer
           palette={lightPal}
           idPrefix={`lt-b-${status}`}
           variant="b"
@@ -202,7 +213,7 @@ export function AmbientAurora({ status = "healthy" }: AmbientAuroraProps) {
           className="absolute inset-0"
           style={{
             background:
-              "radial-gradient(ellipse 82% 72% at 50% 48%, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.24) 65%, rgba(255, 255, 255, 0.48) 100%)",
+              "radial-gradient(ellipse 84% 76% at 50% 48%, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.24) 65%, rgba(255, 255, 255, 0.48) 100%)",
           }}
         />
       </div>

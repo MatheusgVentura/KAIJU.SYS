@@ -146,15 +146,18 @@ export function RadialHealthGauge({
   const isCritical = clamped < 60;
   const isWarn = clamped >= 60 && clamped < 75;
 
-  const strokeColor = isCritical
+  const statusColor = isCritical
     ? "var(--kaiju-danger)"
     : isWarn
       ? "var(--kaiju-warn)"
       : "var(--kaiju-blue)";
 
-  // Nível visual elegante do líquido dentro da cápsula (y=170 é vazio, y=72 é ~78% cheio)
-  const fillRatio = arcMounted ? Math.max(0.22, Math.min(0.82, clamped / 115)) : 0.05;
-  const liquidTopY = 170 - fillRatio * 116;
+  // Tons líquidos fluindo dentro do próprio anel circular
+  const liquidColors = isCritical
+    ? { deep: "#991B1B", mid: "#E5484D", bright: "#FCA5A5" }
+    : isWarn
+      ? { deep: "#92400E", mid: "#E5A024", bright: "#FDE68A" }
+      : { deep: "#0E7490", mid: "#38E8FF", bright: "#A5F3FC" };
 
   return (
     <div
@@ -198,7 +201,7 @@ export function RadialHealthGauge({
           }}
         />
 
-        {/* CAMADA 1 (Fundo — parallax 0.35x): Anel tracejado externo + Líquido interno vivo */}
+        {/* CAMADA 1 (Fundo — parallax 0.35x): Anel tracejado externo + círculo interno limpo */}
         <svg
           width="216"
           height="216"
@@ -213,24 +216,6 @@ export function RadialHealthGauge({
               : "none",
           }}
         >
-          <defs>
-            <clipPath id={`inner-sphere-${uid}`}>
-              <circle cx="108" cy="108" r="60" />
-            </clipPath>
-            <linearGradient
-              id={`liquid-grad-${uid}`}
-              x1="0%"
-              y1="0%"
-              x2="0%"
-              y2="100%"
-            >
-              <stop offset="0%" stopColor={strokeColor} stopOpacity="0.34" />
-              <stop offset="65%" stopColor={strokeColor} stopOpacity="0.16" />
-              <stop offset="100%" stopColor={strokeColor} stopOpacity="0.06" />
-            </linearGradient>
-          </defs>
-
-          {/* Anel tracejado externo */}
           <circle
             cx="108"
             cy="108"
@@ -240,43 +225,17 @@ export function RadialHealthGauge({
             strokeDasharray="3 6"
             className={isHovered ? "gauge-orbit-hover" : "gauge-orbit"}
           />
-
-          {/* Cápsula líquida interna com 2 ondas fluidas em loop contínuo */}
-          <g clipPath={`url(#inner-sphere-${uid})`}>
-            <g
-              style={{
-                transform: `translateY(${liquidTopY.toFixed(1)}px)`,
-                transition: "transform 1100ms cubic-bezier(0.22, 1, 0.36, 1)",
-              }}
-            >
-              {/* Onda traseira (mais suave e lenta) */}
-              <path
-                className="gauge-liquid-back"
-                d="M 0 10 Q 30 0, 60 10 T 120 10 T 180 10 T 240 10 T 300 10 T 360 10 T 420 10 T 480 10 L 480 160 L 0 160 Z"
-                fill={strokeColor}
-                fillOpacity="0.14"
-              />
-              {/* Onda frontal (crista líquida brilhante) */}
-              <path
-                className="gauge-liquid-front"
-                d="M 0 12 Q 30 22, 60 12 T 120 12 T 180 12 T 240 12 T 300 12 T 360 12 T 420 12 T 480 12 L 480 160 L 0 160 Z"
-                fill={`url(#liquid-grad-${uid})`}
-              />
-            </g>
-          </g>
-
-          {/* Borda fina da cápsula interna */}
           <circle
             cx="108"
             cy="108"
-            r="60.5"
+            r="61"
             stroke="var(--kaiju-gauge-ring)"
             strokeWidth="1.1"
             opacity="0.7"
           />
         </svg>
 
-        {/* CAMADA 2 (Meio — parallax 0.7x): Trilho + Arco Líquido Ciano (sem linha branca!) */}
+        {/* CAMADA 2 (Meio — parallax 0.7x): Anel Azul Líquido fluindo em volta (sem linha branca!) */}
         <svg
           width="216"
           height="216"
@@ -292,46 +251,86 @@ export function RadialHealthGauge({
           }}
         >
           <defs>
+            {/* Máscara exata do arco de progresso (preenche até 92%) */}
+            <mask id={`arc-mask-${uid}`}>
+              <circle
+                cx="108"
+                cy="108"
+                r={radius}
+                stroke="#FFFFFF"
+                strokeWidth="9"
+                strokeLinecap="round"
+                strokeDasharray={circumference}
+                strokeDashoffset={dashOffset}
+                transform="rotate(-90 108 108)"
+                style={{
+                  transition:
+                    "stroke-dashoffset 1050ms cubic-bezier(0.22, 1, 0.36, 1)",
+                }}
+              />
+            </mask>
+
+            {/* Gradiente líquido girando continuamente dentro do anel */}
             <linearGradient
-              id={`arc-liquid-${uid}`}
+              id={`liquid-ring-a-${uid}`}
               x1="0%"
               y1="0%"
               x2="100%"
               y2="100%"
             >
-              <stop offset="0%" stopColor={strokeColor} stopOpacity="1" />
-              <stop offset="55%" stopColor={strokeColor} stopOpacity="0.82" />
-              <stop offset="100%" stopColor={strokeColor} stopOpacity="1" />
+              <stop offset="0%" stopColor={liquidColors.deep} />
+              <stop offset="35%" stopColor={liquidColors.mid} />
+              <stop offset="55%" stopColor={liquidColors.bright} />
+              <stop offset="80%" stopColor={liquidColors.mid} />
+              <stop offset="100%" stopColor={liquidColors.deep} />
+            </linearGradient>
+
+            <linearGradient
+              id={`liquid-ring-b-${uid}`}
+              x1="100%"
+              y1="0%"
+              x2="0%"
+              y2="100%"
+            >
+              <stop offset="0%" stopColor={liquidColors.bright} stopOpacity="0" />
+              <stop offset="45%" stopColor={liquidColors.bright} stopOpacity="0.7" />
+              <stop offset="100%" stopColor={liquidColors.deep} stopOpacity="0" />
             </linearGradient>
           </defs>
 
+          {/* Trilho base */}
           <circle
             cx="108"
             cy="108"
             r={radius}
             stroke="var(--kaiju-gauge-track)"
-            strokeWidth="8.5"
+            strokeWidth="9"
           />
 
-          <circle
-            cx="108"
-            cy="108"
-            r={radius}
-            stroke={`url(#arc-liquid-${uid})`}
-            strokeWidth="8.5"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={dashOffset}
-            transform="rotate(-90 108 108)"
-            className="gauge-breathe"
-            style={{
-              transition:
-                "stroke-dashoffset 1050ms cubic-bezier(0.22, 1, 0.36, 1)",
-            }}
-          />
+          {/* Líquido azul fluindo continuamente dentro do arco mascarado */}
+          <g mask={`url(#arc-mask-${uid})`} className="gauge-breathe">
+            <g className="gauge-ring-flow">
+              <circle
+                cx="108"
+                cy="108"
+                r={radius}
+                stroke={`url(#liquid-ring-a-${uid})`}
+                strokeWidth="9"
+              />
+              {/* Correnteza secundária azul clara fluindo no anel */}
+              <circle
+                cx="108"
+                cy="108"
+                r={radius}
+                stroke={`url(#liquid-ring-b-${uid})`}
+                strokeWidth="5"
+                strokeDasharray="110 140"
+              />
+            </g>
+          </g>
         </svg>
 
-        {/* CAMADA 3 (Frente — parallax 1.15x, 100% HD): Número + Status */}
+        {/* CAMADA 3 (Frente — parallax 1.15x, 100% HD e centro limpo): Número + Status */}
         <div
           className="pointer-events-none relative flex flex-col items-center justify-center transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
@@ -345,7 +344,7 @@ export function RadialHealthGauge({
           </span>
           <span
             className="tabular-metrics mt-1.5 text-[10px] font-bold tracking-[0.18em] uppercase"
-            style={{ color: strokeColor }}
+            style={{ color: statusColor }}
           >
             {statusLabel}
           </span>

@@ -1,5 +1,9 @@
 import { useState } from "react";
 import { HelpCircle } from "lucide-react";
+import {
+  AmbientAurora,
+  type HealthAuroraStatus,
+} from "../components/ui/AmbientAurora";
 import { RadialHealthGauge } from "../components/ui/RadialHealthGauge";
 import { SectionRule } from "../components/ui/SectionRule";
 import { SparklineChart } from "../components/ui/SparklineChart";
@@ -39,6 +43,9 @@ export function HealthView({
   const disk = metrics.find((m) => m.id === "disk") ?? metrics[3];
 
   const visibleProcesses = showAllProcesses ? processes : processes.slice(0, 4);
+  const healthScore = 92;
+  const auroraStatus: HealthAuroraStatus =
+    healthScore < 60 ? "critical" : healthScore < 75 ? "warning" : "healthy";
 
   function renderLinearModule(metric: HardwareMetric, subtitle: string) {
     const isHelpOpen = expandedHelpId === metric.id;
@@ -119,9 +126,11 @@ export function HealthView({
 
   return (
     <div className="grid flex-1 grid-cols-1 overflow-y-auto bg-canvas lg:grid-cols-12">
-      {/* COLUNA ESQUERDA (35%): Coluna Heroica com Anel Radial 3D KAIJU */}
-      <aside className="flex flex-col items-center justify-between gap-7 bg-surface px-10 py-9 lg:col-span-4">
-        <div className="flex w-full items-center justify-between">
+      {/* COLUNA ESQUERDA (35%): Coluna Heroica com Ambient Aurora + Anel Radial 3D */}
+      <aside className="relative flex flex-col items-center justify-between gap-7 overflow-hidden bg-surface px-10 py-9 lg:col-span-4">
+        <AmbientAurora status={auroraStatus} />
+
+        <div className="relative z-10 flex w-full items-center justify-between">
           <span className="tabular-metrics text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
             Diagnóstico em tempo real
           </span>
@@ -130,8 +139,8 @@ export function HealthView({
           </span>
         </div>
 
-        <div className="flex flex-col items-center gap-6 text-center">
-          <RadialHealthGauge score={92} statusLabel="Saudável" />
+        <div className="relative z-10 flex flex-col items-center gap-6 text-center">
+          <RadialHealthGauge score={healthScore} statusLabel="Saudável" />
 
           <div className="max-w-[330px] space-y-2">
             <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
@@ -156,7 +165,7 @@ export function HealthView({
           </button>
         </div>
 
-        <div className="w-full space-y-4">
+        <div className="relative z-10 w-full space-y-4">
           <SectionRule />
           <div className="flex w-full items-center justify-between">
             <div className="space-y-0.5">

@@ -214,7 +214,69 @@ html.light .kaiju-logo-mark {
   .gauge-orbit,
   .gauge-orbit-hover,
   .gauge-breathe,
-  .gauge-arc-sweep {
+  .gauge-arc-sweep,
+  .aurora-blob-1,
+  .aurora-blob-2,
+  .aurora-blob-3 {
     animation: none;
   }
+}
+
+/* =====================================================
+   Ambient Mesh / Aurora 100% CSS (assíncrono, GPU-only)
+   ===================================================== */
+@keyframes aurora-drift-1 {
+  0% {
+    transform: translate3d(-12%, -8%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(10%, 6%, 0) scale(1.08);
+  }
+  100% {
+    transform: translate3d(-4%, 12%, 0) scale(0.96);
+  }
+}
+
+@keyframes aurora-drift-2 {
+  0% {
+    transform: translate3d(14%, 10%, 0) scale(1.04);
+  }
+  50% {
+    transform: translate3d(-10%, -6%, 0) scale(0.94);
+  }
+  100% {
+    transform: translate3d(8%, -12%, 0) scale(1.1);
+  }
+}
+
+@keyframes aurora-drift-3 {
+  0% {
+    transform: translate3d(0%, 14%, 0) scale(0.95);
+  }
+  50% {
+    transform: translate3d(-12%, -4%, 0) scale(1.06);
+  }
+  100% {
+    transform: translate3d(12%, -8%, 0) scale(1);
+  }
+}
+
+.aurora-blob-1 {
+  animation: aurora-drift-1 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.aurora-blob-2 {
+  animation: aurora-drift-2 24s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.aurora-blob-3 {
+  animation: aurora-drift-3 30s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+/* No modo claro, mantém a névoa ainda mais sutil para não manchar a superfície branca */
+html.light .aurora-layer {
+  opacity: 0.65;
 }

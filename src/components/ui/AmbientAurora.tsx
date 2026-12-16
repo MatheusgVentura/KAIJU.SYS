@@ -34,22 +34,22 @@ const DARK_PALETTES: Record<HealthAuroraStatus, FluidPalette> = {
 
 const LIGHT_PALETTES: Record<HealthAuroraStatus, FluidPalette> = {
   healthy: {
-    deep: "#7BB8D6",
-    mid: "#38B6D4",
-    bright: "#009BB8",
-    mist: "#BAE6FD",
+    deep: "#0284C7",
+    mid: "#009BB8",
+    bright: "#38BDF8",
+    mist: "#7DD3FC",
   },
   warning: {
-    deep: "#E8B064",
-    mid: "#D98A1A",
-    bright: "#C47A00",
-    mist: "#FDE68A",
+    deep: "#B45309",
+    mid: "#D97706",
+    bright: "#F59E0B",
+    mist: "#FCD34D",
   },
   critical: {
-    deep: "#E58B94",
-    mid: "#DC4C58",
-    bright: "#D9383D",
-    mist: "#FECACA",
+    deep: "#B91C1C",
+    mid: "#DC2626",
+    bright: "#F87171",
+    mist: "#FCA5A5",
   },
 };
 
@@ -201,19 +201,19 @@ export function AmbientAurora({ status = "healthy" }: AmbientAuroraProps) {
           palette={lightPal}
           idPrefix={`lt-a-${status}`}
           variant="a"
-          opacity={0.28}
+          opacity={0.36}
         />
         <SeamlessFlowLayer
           palette={lightPal}
           idPrefix={`lt-b-${status}`}
           variant="b"
-          opacity={0.22}
+          opacity={0.28}
         />
         <div
           className="absolute inset-0"
           style={{
             background:
-              "radial-gradient(ellipse 84% 76% at 50% 48%, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.24) 65%, rgba(255, 255, 255, 0.48) 100%)",
+              "radial-gradient(ellipse 64% 52% at 50% 48%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.08) 65%, rgba(255, 255, 255, 0.22) 100%)",
           }}
         />
       </div>

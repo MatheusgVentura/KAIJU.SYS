@@ -7,45 +7,45 @@ import {
 import { RadialHealthGauge } from "../components/ui/RadialHealthGauge";
 import { SectionRule } from "../components/ui/SectionRule";
 import { SparklineChart } from "../components/ui/SparklineChart";
+import type { LiveTelemetryState } from "../hooks/useSystemTelemetry";
 import type {
   GuidedAction,
   HardwareMetric,
-  ProcessItem,
+  PollIntervalLabel,
   ViewMode,
 } from "../types/system";
 
 interface HealthViewProps {
   viewMode: ViewMode;
-  powerPlan: string;
-  metrics: HardwareMetric[];
-  processes: ProcessItem[];
+  pollInterval: PollIntervalLabel;
+  telemetry: LiveTelemetryState;
+  powerPlanOverride?: string | null;
   guidedActions: GuidedAction[];
   onStartGuidedChat: (prompt: string) => void;
 }
 
-const CPU_HISTORY = [18, 22, 19, 31, 25, 36, 27, 29, 24];
-const GPU_HISTORY = [10, 12, 9, 15, 13, 11, 14, 12, 12];
-
 export function HealthView({
   viewMode,
-  powerPlan,
-  metrics,
-  processes,
+  pollInterval,
+  telemetry,
+  powerPlanOverride,
   guidedActions,
   onStartGuidedChat,
 }: HealthViewProps) {
   const [expandedHelpId, setExpandedHelpId] = useState<string | null>(null);
   const [showAllProcesses, setShowAllProcesses] = useState(false);
 
+  const { metrics, processes } = telemetry;
   const cpu = metrics.find((m) => m.id === "cpu") ?? metrics[0];
   const gpu = metrics.find((m) => m.id === "gpu") ?? metrics[1];
   const ram = metrics.find((m) => m.id === "ram") ?? metrics[2];
   const disk = metrics.find((m) => m.id === "disk") ?? metrics[3];
 
   const visibleProcesses = showAllProcesses ? processes : processes.slice(0, 4);
-  const healthScore = 92;
+  const healthScore = telemetry.healthScore;
   const auroraStatus: HealthAuroraStatus =
     healthScore < 60 ? "critical" : healthScore < 75 ? "warning" : "healthy";
+  const displayPowerPlan = powerPlanOverride ?? telemetry.powerPlan;
 
   function renderLinearModule(metric: HardwareMetric, subtitle: string) {
     const isHelpOpen = expandedHelpId === metric.id;
@@ -132,23 +132,27 @@ export function HealthView({
 
         <div className="relative z-10 flex w-full items-center justify-between">
           <span className="tabular-metrics text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
-            Diagnóstico em tempo real
+            {telemetry.isLive
+              ? "Telemetria ao vivo"
+              : "Diagnóstico em tempo real"}
           </span>
           <span className="tabular-metrics text-[10px] font-medium text-kaiju-blue">
-            1.0s
+            {pollInterval}
           </span>
         </div>
 
         <div className="relative z-10 flex flex-col items-center gap-6 text-center">
-          <RadialHealthGauge score={healthScore} statusLabel="Saudável" />
+          <RadialHealthGauge
+            score={healthScore}
+            statusLabel={telemetry.statusLabel}
+          />
 
           <div className="max-w-[330px] space-y-2">
             <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
-              Operando com folga.
+              {telemetry.headline}
             </h1>
             <p className="text-[13px] leading-5 text-ink-secondary">
-              CPU, GPU e memória estão frias e leves. Apenas o Disco C: atingiu
-              84% — limpeza segura recomendada.
+              {telemetry.summary}
             </p>
           </div>
 
@@ -173,7 +177,7 @@ export function HealthView({
                 Energia
               </span>
               <span className="text-[13px] font-medium text-ink-primary">
-                {powerPlan}
+                {displayPowerPlan}
               </span>
             </div>
             <div className="space-y-0.5 text-right">
@@ -181,7 +185,7 @@ export function HealthView({
                 Atividade
               </span>
               <span className="tabular-metrics text-[13px] font-medium text-kaiju-blue">
-                03h 14m
+                {telemetry.uptimeFormatted}
               </span>
             </div>
           </div>
@@ -193,8 +197,18 @@ export function HealthView({
         {/* LINHA 1: CPU e GPU com Sparklines */}
         <section className="grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-2">
           {[
-            { metric: cpu, points: CPU_HISTORY, meta: "46°C  •  3.8 GHz", highlight: true },
-            { metric: gpu, points: GPU_HISTORY, meta: "39°C  •  1.8 / 12 GB", highlight: false },
+            {
+              metric: cpu,
+              points: telemetry.cpuHistory,
+              meta: telemetry.cpuMeta,
+              highlight: true,
+            },
+            {
+              metric: gpu,
+              points: telemetry.gpuHistory,
+              meta: telemetry.gpuMeta,
+              highlight: false,
+            },
           ].map(({ metric, points, meta, highlight }) => {
             const isHelpOpen = expandedHelpId === metric.id;
             return (
@@ -255,8 +269,8 @@ export function HealthView({
 
         {/* LINHA 2: RAM e DISCO com recuo editorial */}
         <section className="grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-2">
-          {renderLinearModule(ram, "15.4 / 32 GB DDR4")}
-          {renderLinearModule(disk, "160 GB livres de 1 TB")}
+          {renderLinearModule(ram, telemetry.ramSubtitle)}
+          {renderLinearModule(disk, telemetry.diskSubtitle)}
         </section>
 
         {/* LINHA 3: Maiores consumidores + Atalhos guiados */}

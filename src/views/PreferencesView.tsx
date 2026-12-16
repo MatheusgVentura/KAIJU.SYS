@@ -1,12 +1,18 @@
 import { useState } from "react";
 import { IndustrialSwitch } from "../components/ui/IndustrialSwitch";
 import { SectionRule } from "../components/ui/SectionRule";
-import type { AiProviderConfig, ProviderId, ViewMode } from "../types/system";
+import type {
+  AiProviderConfig,
+  PollIntervalLabel,
+  ProviderId,
+  ViewMode,
+} from "../types/system";
 
 interface PreferencesViewProps {
   providers: AiProviderConfig[];
   activeProviderId: ProviderId;
   defaultViewMode: ViewMode;
+  pollInterval: PollIntervalLabel;
   onSelectProvider: (id: ProviderId) => void;
   onSaveProvider: (
     id: ProviderId,
@@ -15,17 +21,20 @@ interface PreferencesViewProps {
     baseUrl?: string,
   ) => void;
   onChangeDefaultViewMode: (mode: ViewMode) => void;
+  onChangePollInterval: (next: PollIntervalLabel) => void;
 }
 
-const POLL_INTERVALS = ["1.0s", "2.0s", "5.0s"] as const;
+const POLL_INTERVALS: PollIntervalLabel[] = ["1.0s", "2.0s", "5.0s"];
 
 export function PreferencesView({
   providers,
   activeProviderId,
   defaultViewMode,
+  pollInterval,
   onSelectProvider,
   onSaveProvider,
   onChangeDefaultViewMode,
+  onChangePollInterval,
 }: PreferencesViewProps) {
   const activeProvider =
     providers.find((p) => p.id === activeProviderId) ?? providers[0];
@@ -37,8 +46,6 @@ export function PreferencesView({
   const [testState, setTestState] = useState<"idle" | "testing" | "ok">("idle");
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 
-  const [pollInterval, setPollInterval] =
-    useState<(typeof POLL_INTERVALS)[number]>("1.0s");
   const [autoSnapshot, setAutoSnapshot] = useState(true);
   const [autoRestorePoint, setAutoRestorePoint] = useState(true);
   const [startInTray, setStartInTray] = useState(false);
@@ -74,7 +81,7 @@ export function PreferencesView({
 
   function cycleInterval() {
     const idx = POLL_INTERVALS.indexOf(pollInterval);
-    setPollInterval(POLL_INTERVALS[(idx + 1) % POLL_INTERVALS.length]);
+    onChangePollInterval(POLL_INTERVALS[(idx + 1) % POLL_INTERVALS.length]);
   }
 
   return (

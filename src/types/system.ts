@@ -70,3 +70,59 @@ export interface AiProviderConfig {
   baseUrl?: string;
   lastChecked?: string;
 }
+
+export type PollIntervalLabel = "1.0s" | "2.0s" | "5.0s";
+
+export interface CpuSnapshot {
+  name: string;
+  usagePercent: number;
+  frequencyGhz: number;
+  physicalCores: number;
+  logicalCores: number;
+  temperatureC: number | null;
+}
+
+export interface GpuSnapshot {
+  name: string;
+  usagePercent: number | null;
+  temperatureC: number | null;
+  vramUsedGb: number | null;
+  vramTotalGb: number | null;
+  clockMhz: number | null;
+  source: string;
+}
+
+export interface RamSnapshot {
+  usedGb: number;
+  totalGb: number;
+  usagePercent: number;
+}
+
+export interface DiskSnapshot {
+  mount: string;
+  name: string;
+  fsType: string;
+  usedGb: number;
+  totalGb: number;
+  freeGb: number;
+  usagePercent: number;
+}
+
+export interface ProcessSnapshot {
+  pid: number;
+  name: string;
+  memoryGb: number;
+  cpuPercent: number;
+}
+
+export interface SystemSnapshot {
+  osVersion: string;
+  uptimeSeconds: number;
+  powerPlan: string;
+  cpu: CpuSnapshot;
+  gpu: GpuSnapshot;
+  ram: RamSnapshot;
+  primaryDisk: DiskSnapshot;
+  disks: DiskSnapshot[];
+  topProcesses: ProcessSnapshot[];
+}

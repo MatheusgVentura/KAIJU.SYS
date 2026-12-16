@@ -4,15 +4,15 @@ import { TopNav, type ThemeMode } from "./components/layout/TopNav";
 import {
   GUIDED_ACTIONS,
   INITIAL_AUDIT_ENTRIES,
-  INITIAL_METRICS,
-  INITIAL_PROCESSES,
   INITIAL_PROPOSAL,
   INITIAL_PROVIDERS,
 } from "./data/mockSystem";
+import { useSystemTelemetry } from "./hooks/useSystemTelemetry";
 import type {
   AiProviderConfig,
   AuditEntry,
   OptimizationProposal,
+  PollIntervalLabel,
   ProviderId,
   TabId,
   ViewMode,
@@ -29,7 +29,9 @@ export default function App() {
     return saved === "light" ? "light" : "dark";
   });
   const [viewMode, setViewMode] = useState<ViewMode>("simple");
-  const [powerPlan, setPowerPlan] = useState("Equilibrado");
+  const [pollInterval, setPollInterval] = useState<PollIntervalLabel>("1.0s");
+  const [powerPlanOverride, setPowerPlanOverride] = useState<string | null>(null);
+  const telemetry = useSystemTelemetry(pollInterval);
   const [guidedPrompt, setGuidedPrompt] = useState<string | undefined>(undefined);
   const [proposal, setProposal] = useState<OptimizationProposal>(INITIAL_PROPOSAL);
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>(INITIAL_AUDIT_ENTRIES);
@@ -102,7 +104,7 @@ export default function App() {
       minute: "2-digit",
     });
     setProposal((prev) => ({ ...prev, status: "approved" }));
-    setPowerPlan(proposal.afterState);
+    setPowerPlanOverride(proposal.afterState);
 
     const entry: AuditEntry = {
       id: `log-prop-${Date.now()}`,
@@ -145,7 +147,7 @@ export default function App() {
       prev.map((entry) => {
         if (entry.id !== id) return entry;
         if (entry.title === proposal.title) {
-          setPowerPlan(proposal.beforeState);
+          setPowerPlanOverride(proposal.beforeState);
           setProposal((p) => ({ ...p, status: "reverted" }));
         }
         return {
@@ -201,9 +203,9 @@ export default function App() {
         {activeTab === "health" && (
           <HealthView
             viewMode={viewMode}
-            powerPlan={powerPlan}
-            metrics={INITIAL_METRICS}
-            processes={INITIAL_PROCESSES}
+            pollInterval={pollInterval}
+            telemetry={telemetry}
+            powerPlanOverride={powerPlanOverride}
             guidedActions={GUIDED_ACTIONS}
             onStartGuidedChat={handleStartGuidedChat}
           />
@@ -235,9 +237,11 @@ export default function App() {
             providers={providers}
             activeProviderId={activeProviderId}
             defaultViewMode={viewMode}
+            pollInterval={pollInterval}
             onSelectProvider={setActiveProviderId}
             onSaveProvider={handleSaveProvider}
             onChangeDefaultViewMode={setViewMode}
+            onChangePollInterval={setPollInterval}
           />
         )}
       </main>

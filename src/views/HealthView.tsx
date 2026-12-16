@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { HelpCircle } from "lucide-react";
 import { RadialHealthGauge } from "../components/ui/RadialHealthGauge";
+import { SectionRule } from "../components/ui/SectionRule";
 import { SparklineChart } from "../components/ui/SparklineChart";
 import type {
   GuidedAction,
@@ -44,8 +45,10 @@ export function HealthView({
     const isWarn = Boolean(metric.isWarning);
 
     return (
-      <div className="flex flex-col justify-between gap-3 px-8 py-6">
-        <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-col justify-between gap-3">
+        <SectionRule tone={isWarn ? "warn" : "accent"} />
+
+        <div className="flex items-center justify-between gap-2 pt-1">
           <div className="flex items-center gap-2">
             <span
               className={`tabular-metrics text-[10px] font-bold tracking-[0.14em] uppercase ${
@@ -85,7 +88,6 @@ export function HealthView({
                 style={{ width: `${Math.min(100, metric.usagePercent)}%` }}
               />
             </div>
-            {/* Marca física do limite de atenção em 85% */}
             <span
               aria-hidden="true"
               title="Limite recomendado (85%)"
@@ -117,8 +119,8 @@ export function HealthView({
 
   return (
     <div className="grid flex-1 grid-cols-1 overflow-y-auto bg-canvas lg:grid-cols-12">
-      {/* COLUNA ESQUERDA (35%): Coluna Heroica com Anel Radial KAIJU */}
-      <aside className="flex flex-col items-center justify-between gap-7 border-b border-hairline bg-surface px-10 py-9 lg:col-span-4 lg:border-r lg:border-b-0">
+      {/* COLUNA ESQUERDA (35%): Coluna Heroica com Anel Radial 3D KAIJU */}
+      <aside className="flex flex-col items-center justify-between gap-7 bg-surface px-10 py-9 lg:col-span-4">
         <div className="flex w-full items-center justify-between">
           <span className="tabular-metrics text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
             Diagnóstico em tempo real
@@ -154,43 +156,46 @@ export function HealthView({
           </button>
         </div>
 
-        <div className="flex w-full items-center justify-between border-t border-hairline pt-5">
-          <div className="space-y-0.5">
-            <span className="tabular-metrics block text-[9px] font-bold tracking-[0.13em] text-ink-tertiary uppercase">
-              Energia
-            </span>
-            <span className="text-[13px] font-medium text-ink-primary">
-              {powerPlan}
-            </span>
-          </div>
-          <div className="space-y-0.5 text-right">
-            <span className="tabular-metrics block text-[9px] font-bold tracking-[0.13em] text-ink-tertiary uppercase">
-              Atividade
-            </span>
-            <span className="tabular-metrics text-[13px] font-medium text-kaiju-blue">
-              03h 14m
-            </span>
+        <div className="w-full space-y-4">
+          <SectionRule />
+          <div className="flex w-full items-center justify-between">
+            <div className="space-y-0.5">
+              <span className="tabular-metrics block text-[9px] font-bold tracking-[0.13em] text-ink-tertiary uppercase">
+                Energia
+              </span>
+              <span className="text-[13px] font-medium text-ink-primary">
+                {powerPlan}
+              </span>
+            </div>
+            <div className="space-y-0.5 text-right">
+              <span className="tabular-metrics block text-[9px] font-bold tracking-[0.13em] text-ink-tertiary uppercase">
+                Atividade
+              </span>
+              <span className="tabular-metrics text-[13px] font-medium text-kaiju-blue">
+                03h 14m
+              </span>
+            </div>
           </div>
         </div>
       </aside>
 
-      {/* COLUNA DIREITA (65%): Workspace Assimétrico de Telemetria */}
-      <div className="flex flex-col lg:col-span-8">
-        {/* LINHA 1: CPU e GPU com Sparklines em tempo real */}
-        <section className="grid grid-cols-1 border-b border-hairline md:grid-cols-2">
+      {/* COLUNA DIREITA (65%): Estilo 2 — Recuo Editorial + Micro-Traço Azul (zero grade cruzada) */}
+      <div className="flex flex-col gap-9 px-10 py-8 lg:col-span-8">
+        {/* LINHA 1: CPU e GPU com Sparklines */}
+        <section className="grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-2">
           {[
             { metric: cpu, points: CPU_HISTORY, meta: "46°C  •  3.8 GHz", highlight: true },
             { metric: gpu, points: GPU_HISTORY, meta: "39°C  •  1.8 / 12 GB", highlight: false },
-          ].map(({ metric, points, meta, highlight }, idx) => {
+          ].map(({ metric, points, meta, highlight }) => {
             const isHelpOpen = expandedHelpId === metric.id;
             return (
               <div
                 key={metric.id}
-                className={`flex flex-col justify-between gap-4 px-8 py-6 ${
-                  idx === 0 ? "border-b border-hairline md:border-r md:border-b-0" : ""
-                }`}
+                className="flex flex-col justify-between gap-3.5"
               >
-                <div className="flex items-center justify-between">
+                <SectionRule />
+
+                <div className="flex items-center justify-between pt-1">
                   <span className="tabular-metrics text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
                     {metric.label}
                   </span>
@@ -219,7 +224,7 @@ export function HealthView({
                   </span>
                 </div>
 
-                <SparklineChart points={points} height={56} />
+                <SparklineChart points={points} height={54} />
 
                 {isHelpOpen && viewMode === "simple" ? (
                   <p className="text-[11px] leading-4 text-ink-secondary">
@@ -239,17 +244,17 @@ export function HealthView({
           })}
         </section>
 
-        {/* LINHA 2: RAM e DISCO com barras lineares e marca de 85% */}
-        <section className="grid grid-cols-1 border-b border-hairline md:grid-cols-2">
-          <div className="border-b border-hairline md:border-r md:border-b-0">
-            {renderLinearModule(ram, "15.4 / 32 GB DDR4")}
-          </div>
-          <div>{renderLinearModule(disk, "160 GB livres de 1 TB")}</div>
+        {/* LINHA 2: RAM e DISCO com recuo editorial */}
+        <section className="grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-2">
+          {renderLinearModule(ram, "15.4 / 32 GB DDR4")}
+          {renderLinearModule(disk, "160 GB livres de 1 TB")}
         </section>
 
-        {/* LINHA 3: Maiores consumidores + Atalhos guiados em linha */}
-        <section className="flex flex-1 flex-col gap-3.5 px-8 py-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* LINHA 3: Maiores consumidores + Atalhos guiados */}
+        <section className="flex flex-1 flex-col gap-3.5">
+          <SectionRule />
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="flex items-center gap-3">
               <h2 className="tabular-metrics text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
                 Maiores consumidores agora
@@ -263,7 +268,6 @@ export function HealthView({
               </button>
             </div>
 
-            {/* Atalhos guiados rápidos em linha */}
             <div className="flex flex-wrap items-center gap-2.5 text-[11.5px]">
               {guidedActions.map((act, idx) => (
                 <div key={act.id} className="flex items-center gap-2.5">
@@ -288,7 +292,7 @@ export function HealthView({
             </div>
           </div>
 
-          <div className="divide-y divide-hairline-soft border-t border-hairline-soft">
+          <div className="divide-y divide-hairline-soft">
             {visibleProcesses.map((proc) => (
               <div
                 key={proc.pid}

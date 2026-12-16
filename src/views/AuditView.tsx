@@ -6,6 +6,7 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
+import { SectionRule } from "../components/ui/SectionRule";
 import type { AuditEntry, ViewMode } from "../types/system";
 
 type AuditFilter = "Todas" | "Aplicadas" | "Revertidas" | "Recusadas";
@@ -89,7 +90,9 @@ export function AuditView({
         </header>
 
         {/* Barra única de filtros + busca discreta */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline pb-3.5">
+        <div className="space-y-3.5">
+          <SectionRule />
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-0.5">
           <div className="flex items-center gap-5">
             {FILTERS.map((item) => {
               const isActive = filter === item;
@@ -119,6 +122,7 @@ export function AuditView({
               placeholder="Buscar alteração..."
               className="w-full bg-transparent text-xs text-ink-primary placeholder:text-ink-tertiary focus:outline-none"
             />
+          </div>
           </div>
         </div>
 

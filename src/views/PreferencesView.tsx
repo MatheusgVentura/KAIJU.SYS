@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { IndustrialSwitch } from "../components/ui/IndustrialSwitch";
+import { SectionRule } from "../components/ui/SectionRule";
 import type { AiProviderConfig, ProviderId, ViewMode } from "../types/system";
 
 interface PreferencesViewProps {
@@ -81,7 +82,8 @@ export function PreferencesView({
       <div className="mx-auto flex w-full max-w-[820px] flex-col gap-8 px-8 py-10">
         {/* SEÇÃO 1: Cards visuais Modo Simples vs Modo Técnico */}
         <section className="space-y-3.5">
-          <span className="tabular-metrics block text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
+          <SectionRule />
+          <span className="tabular-metrics block pt-1 text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
             Como você prefere ver as informações
           </span>
 
@@ -138,11 +140,10 @@ export function PreferencesView({
           </div>
         </section>
 
-        <hr className="border-hairline" />
-
         {/* SEÇÃO 2: Inteligência Artificial (BYOK) em linha direta */}
         <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <SectionRule />
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span className="tabular-metrics text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
               Inteligência artificial (sua chave — BYOK)
             </span>
@@ -247,11 +248,10 @@ export function PreferencesView({
           </div>
         </section>
 
-        <hr className="border-hairline" />
-
         {/* SEÇÃO 3: Proteção e Comportamento */}
         <section className="space-y-3">
-          <span className="tabular-metrics block text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
+          <SectionRule />
+          <span className="tabular-metrics block pt-1 text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
             Proteção e comportamento
           </span>
 

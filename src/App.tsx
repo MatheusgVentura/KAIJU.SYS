@@ -181,6 +181,7 @@ export default function App() {
         {activeTab === "ai" && (
           <AiSpecialistView
             initialPrompt={guidedPrompt}
+            activeModelName={activeProvider.defaultModel}
             proposal={proposal}
             onApproveProposal={handleApproveProposal}
             onDeclineProposal={handleDeclineProposal}

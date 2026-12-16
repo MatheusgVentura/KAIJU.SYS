@@ -149,3 +149,72 @@ html.light .kaiju-logo-mark {
 ::view-transition-new(root) {
   z-index: 9999;
 }
+
+/* =====================================================
+   Animações 60fps do RadialHealthGauge (GPU-accelerated)
+   ===================================================== */
+@keyframes kaiju-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes kaiju-breathe {
+  0%,
+  100% {
+    opacity: 0.92;
+    filter: drop-shadow(0 0 6px var(--kaiju-glow));
+  }
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 13px var(--kaiju-glow));
+  }
+}
+
+@keyframes kaiju-arc-sweep {
+  0% {
+    stroke-dashoffset: 490;
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  65% {
+    opacity: 0.85;
+  }
+  85%,
+  100% {
+    stroke-dashoffset: -40;
+    opacity: 0;
+  }
+}
+
+.gauge-orbit {
+  transform-origin: 108px 108px;
+  animation: kaiju-orbit 34s linear infinite;
+}
+
+.gauge-orbit-hover {
+  transform-origin: 108px 108px;
+  animation: kaiju-orbit 12s linear infinite reverse;
+}
+
+.gauge-breathe {
+  animation: kaiju-breathe 4.2s ease-in-out infinite;
+}
+
+.gauge-arc-sweep {
+  animation: kaiju-arc-sweep 5.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gauge-orbit,
+  .gauge-orbit-hover,
+  .gauge-breathe,
+  .gauge-arc-sweep {
+    animation: none;
+  }
+}

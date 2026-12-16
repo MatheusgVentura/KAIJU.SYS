@@ -1,9 +1,17 @@
 import { useMemo, useState } from "react";
-import type { AuditEntry } from "../types/system";
+import {
+  ChevronDown,
+  ChevronRight,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+} from "lucide-react";
+import type { AuditEntry, ViewMode } from "../types/system";
 
 type AuditFilter = "Todas" | "Aplicadas" | "Revertidas" | "Recusadas";
 
 interface AuditViewProps {
+  viewMode: ViewMode;
   entries: AuditEntry[];
   lastRestorePoint: string;
   onRevertEntry: (id: string) => void;
@@ -13,6 +21,7 @@ interface AuditViewProps {
 const FILTERS: AuditFilter[] = ["Todas", "Aplicadas", "Revertidas", "Recusadas"];
 
 export function AuditView({
+  viewMode,
   entries,
   lastRestorePoint,
   onRevertEntry,
@@ -20,7 +29,8 @@ export function AuditView({
 }: AuditViewProps) {
   const [filter, setFilter] = useState<AuditFilter>("Todas");
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string>(entries[0]?.id ?? "");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [restoreFeedback, setRestoreFeedback] = useState(false);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -31,8 +41,8 @@ export function AuditView({
       if (
         q &&
         !entry.title.toLowerCase().includes(q) &&
-        !entry.command.toLowerCase().includes(q) &&
-        !entry.summary.toLowerCase().includes(q)
+        !entry.summary.toLowerCase().includes(q) &&
+        !entry.command.toLowerCase().includes(q)
       ) {
         return false;
       }
@@ -40,233 +50,190 @@ export function AuditView({
     });
   }, [entries, filter, query]);
 
-  const selected =
-    filtered.find((e) => e.id === selectedId) ?? filtered[0] ?? null;
-
-  const appliedCount = entries.filter((e) => e.status === "Aplicada").length;
-  const reversibleCount = entries.filter(
-    (e) => e.status === "Aplicada" && e.reversible,
-  ).length;
+  function handleRestorePointClick() {
+    onCreateRestorePoint();
+    setRestoreFeedback(true);
+    window.setTimeout(() => setRestoreFeedback(false), 2000);
+  }
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden bg-canvas">
-      {/* Resumo Editorial */}
-      <section className="flex flex-wrap items-center justify-between gap-6 border-b border-hairline px-10 py-7">
-        <div className="max-w-[640px] space-y-1.5">
-          <h1 className="text-2xl font-medium tracking-[-0.02em] text-ink-primary">
-            Histórico de alterações e reversão
-          </h1>
-          <p className="text-[13px] leading-5 text-ink-secondary">
-            Toda mudança aplicada no sistema salva automaticamente o estado
-            anterior em banco local para reversão segura.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-9">
-          <div className="flex flex-col items-end gap-0.5">
-            <span className="tabular-metrics text-[9px] font-bold tracking-[0.13em] text-ink-tertiary uppercase">
-              Aplicadas
-            </span>
-            <span className="tabular-metrics text-[22px] font-medium text-ink-primary">
-              {appliedCount}
-            </span>
-          </div>
-          <span className="h-9 w-px bg-hairline" aria-hidden="true" />
-          <div className="flex flex-col items-end gap-0.5">
-            <span className="tabular-metrics text-[9px] font-bold tracking-[0.13em] text-ink-tertiary uppercase">
-              Reversíveis
-            </span>
-            <span className="tabular-metrics text-[22px] font-medium text-kaiju-blue">
-              {reversibleCount}
-            </span>
-          </div>
-          <span className="h-9 w-px bg-hairline" aria-hidden="true" />
-          <div className="flex flex-col items-end gap-0.5">
-            <span className="tabular-metrics text-[9px] font-bold tracking-[0.13em] text-ink-tertiary uppercase">
-              Ponto do Windows
-            </span>
-            <span className="tabular-metrics text-[13px] text-ink-primary">
-              {lastRestorePoint}
-            </span>
-          </div>
-          <span className="h-9 w-px bg-hairline" aria-hidden="true" />
-          <button
-            type="button"
-            onClick={onCreateRestorePoint}
-            className="cursor-pointer rounded-[4px] border border-hairline px-3.5 py-2 text-xs font-medium text-ink-primary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
-          >
-            Criar ponto de restauração
-          </button>
-        </div>
-      </section>
-
-      {/* Barra de Filtros */}
-      <section className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline px-10 py-3.5">
-        <div className="flex items-center gap-6">
-          {FILTERS.map((item) => {
-            const isActive = filter === item;
-            return (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setFilter(item)}
-                className={`cursor-pointer text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-kaiju-blue ${
-                  isActive
-                    ? "font-semibold text-ink-primary"
-                    : "text-ink-secondary hover:text-ink-primary"
-                }`}
-              >
-                {item}
-              </button>
-            );
-          })}
-        </div>
-
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Filtrar por ação ou comando..."
-          className="h-[30px] w-72 rounded-[4px] border border-hairline bg-surface px-3 text-xs text-ink-primary placeholder:text-ink-tertiary focus:border-kaiju-blue focus:outline-none"
-        />
-      </section>
-
-      {/* Tabela de Auditoria */}
-      <section className="flex-1 overflow-y-auto px-10 py-5">
-        <div className="flex items-center justify-between pb-3">
-          <div className="flex items-center gap-8">
-            <span className="tabular-metrics w-12 text-[10px] font-medium tracking-[0.11em] text-ink-tertiary uppercase">
-              Horário
-            </span>
-            <span className="tabular-metrics text-[10px] font-medium tracking-[0.11em] text-ink-tertiary uppercase">
-              Ação executada
-            </span>
-          </div>
-          <div className="flex items-center gap-12">
-            <span className="tabular-metrics w-28 text-left text-[10px] font-medium tracking-[0.11em] text-ink-tertiary uppercase">
-              Origem
-            </span>
-            <span className="tabular-metrics w-24 text-left text-[10px] font-medium tracking-[0.11em] text-ink-tertiary uppercase">
-              Status
-            </span>
-            <span className="tabular-metrics w-20 text-right text-[10px] font-medium tracking-[0.11em] text-ink-tertiary uppercase">
-              Reversão
-            </span>
-          </div>
-        </div>
-
-        {filtered.length === 0 ? (
-          <div className="border-t border-hairline-soft py-12 text-center">
-            <p className="text-sm text-ink-secondary">
-              Nenhum registro encontrado para este filtro.
+    <div className="flex-1 overflow-y-auto bg-canvas">
+      <div className="mx-auto flex w-full max-w-[820px] flex-col gap-7 px-8 py-10">
+        {/* Cabeçalho enxuto e humano */}
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
+              Histórico de alterações
+            </h1>
+            <p className="text-[13px] text-ink-secondary">
+              Tudo o que foi feito no seu PC fica salvo aqui para você desfazer
+              em 1 clique.
             </p>
           </div>
-        ) : (
-          <div className="divide-y divide-hairline-soft border-t border-b border-hairline-soft">
-            {filtered.map((entry) => {
-              const isSelected = selected?.id === entry.id;
+
+          <div className="flex flex-col items-end gap-1.5">
+            <button
+              type="button"
+              onClick={handleRestorePointClick}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-[6px] border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink-primary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-kaiju-blue" />
+              {restoreFeedback
+                ? "Ponto salvo!"
+                : "Criar ponto de restauração"}
+            </button>
+            <span className="tabular-metrics text-[10px] text-ink-tertiary">
+              Último ponto do Windows: {lastRestorePoint}
+            </span>
+          </div>
+        </header>
+
+        {/* Barra única de filtros + busca discreta */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline pb-3.5">
+          <div className="flex items-center gap-5">
+            {FILTERS.map((item) => {
+              const isActive = filter === item;
               return (
-                <div
-                  key={entry.id}
-                  onClick={() => setSelectedId(entry.id)}
-                  className={`flex cursor-pointer items-center justify-between py-3.5 transition-colors ${
-                    isSelected
-                      ? "bg-surface px-3.5"
-                      : "hover:bg-surface/50"
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setFilter(item)}
+                  className={`cursor-pointer text-xs transition-colors ${
+                    isActive
+                      ? "font-semibold text-ink-primary"
+                      : "text-ink-secondary hover:text-ink-primary"
                   }`}
                 >
-                  <div className="flex items-center gap-8">
-                    <span
-                      className={`tabular-metrics w-12 text-xs font-medium ${
-                        isSelected ? "text-kaiju-blue" : "text-ink-secondary"
-                      }`}
-                    >
-                      {entry.time}
-                    </span>
-                    <div className="space-y-0.5">
-                      <p className="text-[13px] font-medium text-ink-primary">
-                        {entry.title}
-                      </p>
-                      <p className="text-[11px] text-ink-tertiary">
-                        {entry.summary}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-12">
-                    <span className="tabular-metrics w-28 text-[11px] text-ink-secondary">
-                      {entry.origin}
-                    </span>
-
-                    <div className="flex w-24 items-center gap-2">
-                      {entry.status === "Aplicada" && (
-                        <span className="h-[5px] w-[5px] rounded-full bg-kaiju-blue" />
-                      )}
-                      <span
-                        className={`text-xs font-medium ${
-                          entry.status === "Aplicada"
-                            ? "text-ink-primary"
-                            : "text-ink-tertiary"
-                        }`}
-                      >
-                        {entry.status}
-                      </span>
-                    </div>
-
-                    <div className="flex w-20 justify-end">
-                      {entry.status === "Aplicada" && entry.reversible ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onRevertEntry(entry.id);
-                          }}
-                          className="cursor-pointer rounded-[4px] border border-hairline px-3 py-1 text-[11px] font-medium text-ink-primary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
-                        >
-                          Desfazer
-                        </button>
-                      ) : (
-                        <span className="tabular-metrics text-xs text-ink-tertiary">
-                          —
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                  {item}
+                </button>
               );
             })}
           </div>
+
+          <div className="flex h-8 w-56 items-center gap-2 rounded-[6px] border border-hairline bg-surface px-2.5 focus-within:border-kaiju-blue">
+            <Search className="h-3.5 w-3.5 shrink-0 text-ink-tertiary" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar alteração..."
+              className="w-full bg-transparent text-xs text-ink-primary placeholder:text-ink-tertiary focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Linha do Tempo limpa e intuitiva */}
+        {filtered.length === 0 ? (
+          <div className="py-16 text-center">
+            <p className="text-sm text-ink-secondary">
+              Nenhuma alteração encontrada para este filtro.
+            </p>
+          </div>
+        ) : (
+          <ol className="relative space-y-0">
+            {filtered.map((entry, idx) => {
+              const isExpanded =
+                expandedId === entry.id || viewMode === "technical";
+              const isLast = idx === filtered.length - 1;
+              const isApplied = entry.status === "Aplicada";
+
+              return (
+                <li
+                  key={entry.id}
+                  className="relative flex gap-5 pb-6 last:pb-0"
+                >
+                  {/* Trilho vertical da timeline */}
+                  {!isLast && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-3.5 bottom-0 left-[5px] w-px bg-hairline"
+                    />
+                  )}
+
+                  {/* Ponto indicador */}
+                  <div className="relative z-10 mt-1.5 flex shrink-0 flex-col items-center">
+                    <span
+                      className={`h-[11px] w-[11px] rounded-full border-2 border-canvas ${
+                        isApplied ? "bg-kaiju-blue" : "bg-ink-tertiary"
+                      }`}
+                    />
+                  </div>
+
+                  {/* Conteúdo limpo do evento */}
+                  <div className="flex-1 border-b border-hairline-soft pb-5">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2.5">
+                          <span className="tabular-metrics text-[11px] text-ink-tertiary">
+                            {entry.time}
+                          </span>
+                          <h2 className="text-[14px] font-medium text-ink-primary">
+                            {entry.title}
+                          </h2>
+                        </div>
+                        <p className="text-xs text-ink-secondary">
+                          {entry.summary}
+                        </p>
+                      </div>
+
+                      {/* Ação principal clara à direita */}
+                      <div className="flex items-center gap-3">
+                        {isApplied && entry.reversible ? (
+                          <button
+                            type="button"
+                            onClick={() => onRevertEntry(entry.id)}
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[5px] border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            Desfazer
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-ink-tertiary">
+                            {entry.status === "Aplicada"
+                              ? "Concluída"
+                              : entry.status}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Botão discreto para detalhes técnicos (só abre se quiser!) */}
+                    {viewMode === "simple" && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedId(
+                            expandedId === entry.id ? null : entry.id,
+                          )
+                        }
+                        className="mt-2.5 inline-flex cursor-pointer items-center gap-1 text-[11px] text-ink-tertiary transition-colors hover:text-ink-secondary"
+                      >
+                        {expandedId === entry.id ? (
+                          <ChevronDown className="h-3 w-3" />
+                        ) : (
+                          <ChevronRight className="h-3 w-3" />
+                        )}
+                        Detalhes técnicos
+                      </button>
+                    )}
+
+                    {isExpanded && (
+                      <div className="mt-2.5 space-y-1 rounded-[5px] border border-hairline bg-surface px-3.5 py-2.5">
+                        <p className="tabular-metrics text-[11px] text-ink-primary">
+                          $ {entry.command}
+                        </p>
+                        <p className="tabular-metrics text-[11px] text-ink-secondary">
+                          {entry.stdout}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
         )}
-      </section>
-
-      {/* Painel Inferior de Inspeção */}
-      {selected && (
-        <section className="grid shrink-0 grid-cols-1 gap-8 border-t border-hairline bg-surface px-10 py-5 lg:grid-cols-2">
-          <div className="space-y-1.5">
-            <span className="tabular-metrics text-[10px] font-bold tracking-[0.13em] text-kaiju-blue uppercase">
-              Detalhe do registro selecionado — {selected.time}
-            </span>
-            <p className="text-[15px] font-medium text-ink-primary">
-              {selected.title}
-            </p>
-            <p className="text-xs leading-[18px] text-ink-secondary">
-              {selected.rollbackNote}
-            </p>
-          </div>
-
-          <div className="space-y-1.5">
-            <span className="tabular-metrics text-[10px] font-bold tracking-[0.13em] text-ink-tertiary uppercase">
-              Comando e saída
-            </span>
-            <p className="tabular-metrics text-[11px] text-ink-primary">
-              $ {selected.command}
-            </p>
-            <p className="tabular-metrics text-[11px] text-ink-secondary">
-              stdout: {selected.stdout}
-            </p>
-          </div>
-        </section>
-      )}
+      </div>
     </div>
   );
 }

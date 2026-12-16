@@ -245,6 +245,7 @@ export default function App() {
 
         {activeTab === "audit" && (
           <AuditView
+            viewMode={viewMode}
             entries={auditEntries}
             lastRestorePoint={lastRestorePoint}
             onRevertEntry={handleRevertEntry}

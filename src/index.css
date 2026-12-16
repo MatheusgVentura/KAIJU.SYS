@@ -1,22 +1,60 @@
 @import "tailwindcss";
 
 @theme {
-  /* Paleta Swiss Industrial KAIJU.SYS (Regra 90 / 8 / 2) */
-  --color-canvas: #08090c;
-  --color-surface: #0c0e13;
-  --color-elevated: #12161f;
-  --color-hairline: #1c2028;
-  --color-hairline-soft: #151922;
-  --color-ink-primary: #f2f4f8;
-  --color-ink-secondary: #8a93a2;
-  --color-ink-tertiary: #525a68;
-  --color-kaiju-blue: #38e8ff;
-  --color-signal-warn: #e5a024;
-  --color-signal-danger: #e5484d;
+  /* Tokens semânticos ligados a CSS variables dinâmicas (Dark / Light) */
+  --color-canvas: var(--kaiju-canvas);
+  --color-surface: var(--kaiju-surface);
+  --color-elevated: var(--kaiju-elevated);
+  --color-hairline: var(--kaiju-hairline);
+  --color-hairline-soft: var(--kaiju-hairline-soft);
+  --color-ink-primary: var(--kaiju-ink-primary);
+  --color-ink-secondary: var(--kaiju-ink-secondary);
+  --color-ink-tertiary: var(--kaiju-ink-tertiary);
+  --color-kaiju-blue: var(--kaiju-blue);
+  --color-signal-warn: var(--kaiju-warn);
+  --color-signal-danger: var(--kaiju-danger);
 
   /* Tipografia oficial */
   --font-sans: "Geist", system-ui, -apple-system, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  /* Modo Escuro (Padrão Swiss Industrial KAIJU.SYS) */
+  color-scheme: dark;
+  --kaiju-canvas: #08090c;
+  --kaiju-surface: #0c0e13;
+  --kaiju-elevated: #12161f;
+  --kaiju-hairline: #1c2028;
+  --kaiju-hairline-soft: #151922;
+  --kaiju-ink-primary: #f2f4f8;
+  --kaiju-ink-secondary: #8a93a2;
+  --kaiju-ink-tertiary: #525a68;
+  --kaiju-blue: #38e8ff;
+  --kaiju-warn: #e5a024;
+  --kaiju-danger: #e5484d;
+  --kaiju-glow: rgba(56, 232, 255, 0.35);
+  --kaiju-scroll-thumb: #1c2028;
+  --kaiju-scroll-hover: #2c3342;
+}
+
+html.light {
+  /* Modo Claro (Swiss Editorial Mineral — alto contraste e conforto visual) */
+  color-scheme: light;
+  --kaiju-canvas: #f6f7f9;
+  --kaiju-surface: #ffffff;
+  --kaiju-elevated: #eceff4;
+  --kaiju-hairline: #dfe4ec;
+  --kaiju-hairline-soft: #eaedf3;
+  --kaiju-ink-primary: #0b0e14;
+  --kaiju-ink-secondary: #4e5768;
+  --kaiju-ink-tertiary: #848e9f;
+  --kaiju-blue: #009bb8;
+  --kaiju-warn: #c47a00;
+  --kaiju-danger: #d9383d;
+  --kaiju-glow: rgba(0, 155, 184, 0.25);
+  --kaiju-scroll-thumb: #d5dce6;
+  --kaiju-scroll-hover: #b6c0cf;
 }
 
 @layer base {
@@ -25,16 +63,16 @@
   #root {
     height: 100%;
     margin: 0;
-    background-color: var(--color-canvas);
-    color: var(--color-ink-primary);
+    background-color: var(--kaiju-canvas);
+    color: var(--kaiju-ink-primary);
     font-family: var(--font-sans);
     overflow: hidden;
   }
 
-  /* Scrollbar escura e discreta (elimina barra branca padrao do Windows) */
+  /* Scrollbar fina adaptativa ao tema */
   * {
     scrollbar-width: thin;
-    scrollbar-color: #1c2028 transparent;
+    scrollbar-color: var(--kaiju-scroll-thumb) transparent;
   }
 
   *::-webkit-scrollbar {
@@ -47,12 +85,12 @@
   }
 
   *::-webkit-scrollbar-thumb {
-    background-color: #1c2028;
+    background-color: var(--kaiju-scroll-thumb);
     border-radius: 999px;
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background-color: #2c3342;
+    background-color: var(--kaiju-scroll-hover);
   }
 }
 
@@ -74,11 +112,11 @@
 .thinking-shimmer {
   background: linear-gradient(
     90deg,
-    #8a93a2 0%,
-    #f2f4f8 40%,
-    #38e8ff 50%,
-    #f2f4f8 60%,
-    #8a93a2 100%
+    var(--kaiju-ink-secondary) 0%,
+    var(--kaiju-ink-primary) 40%,
+    var(--kaiju-blue) 50%,
+    var(--kaiju-ink-primary) 60%,
+    var(--kaiju-ink-secondary) 100%
   );
   background-size: 200% auto;
   -webkit-background-clip: text;
@@ -89,5 +127,25 @@
 
 /* Brilho limpo ao elevar abas do topo */
 .nav-tab-glow {
-  text-shadow: 0 0 14px rgba(56, 232, 255, 0.35);
+  text-shadow: 0 0 14px var(--kaiju-glow);
+}
+
+/* Contraste suave da silhueta branca do Kaiju no modo claro */
+html.light .kaiju-logo-mark {
+  filter: drop-shadow(0 1px 2px rgba(11, 14, 20, 0.28));
+}
+
+/* View Transitions API — onda circular fluida ao alternar Claro/Escuro */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
 }

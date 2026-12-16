@@ -1,11 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Copy, Minus, Square, X } from "lucide-react";
+import { Copy, Minus, Moon, Square, Sun, X } from "lucide-react";
 import type { TabId } from "../../types/system";
+
+export type ThemeMode = "dark" | "light";
 
 interface TopNavProps {
   activeTab: TabId;
   onTabChange: (tab: TabId) => void;
+  theme: ThemeMode;
+  onToggleTheme: (origin: { x: number; y: number }) => void;
 }
 
 const TABS: { id: TabId; label: string }[] = [
@@ -15,7 +19,12 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "preferences", label: "Configurações" },
 ];
 
-export function TopNav({ activeTab, onTabChange }: TopNavProps) {
+export function TopNav({
+  activeTab,
+  onTabChange,
+  theme,
+  onToggleTheme,
+}: TopNavProps) {
   const navRef = useRef<HTMLElement | null>(null);
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
     health: null,
@@ -104,6 +113,14 @@ export function TopNav({ activeTab, onTabChange }: TopNavProps) {
     }
   }
 
+  function handleThemeClick(e: MouseEvent<HTMLButtonElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    onToggleTheme({
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+    });
+  }
+
   return (
     <header
       data-tauri-drag-region
@@ -123,7 +140,7 @@ export function TopNav({ activeTab, onTabChange }: TopNavProps) {
           <img
             src="/kaiju-logo.png"
             alt="KAIJU.SYS"
-            className="h-7 w-7 object-contain"
+            className="kaiju-logo-mark h-7 w-7 object-contain"
           />
           <span className="text-sm font-bold tracking-[0.12em] text-ink-primary">
             KAIJU.SYS
@@ -179,11 +196,40 @@ export function TopNav({ activeTab, onTabChange }: TopNavProps) {
         />
       </nav>
 
-      {/* Coluna 3 (Direita limpa): apenas controles minimalistas da janela */}
+      {/* Coluna 3 (Direita limpa): Alternador Claro/Escuro neutro + controles da janela */}
       <div
         data-tauri-drag-region
-        className="flex h-full items-center justify-end"
+        className="flex h-full items-center justify-end gap-2"
       >
+        <button
+          type="button"
+          onClick={handleThemeClick}
+          aria-label={
+            theme === "dark" ? "Ativar modo claro" : "Ativar modo escuro"
+          }
+          title={theme === "dark" ? "Modo claro" : "Modo escuro"}
+          className="relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] text-ink-secondary transition-colors hover:bg-elevated hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
+        >
+          <Sun
+            className={`absolute h-[15px] w-[15px] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              theme === "dark"
+                ? "scale-100 rotate-0 opacity-100"
+                : "scale-50 -rotate-90 opacity-0"
+            }`}
+            strokeWidth={1.75}
+          />
+          <Moon
+            className={`absolute h-[15px] w-[15px] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              theme === "light"
+                ? "scale-100 rotate-0 opacity-100"
+                : "scale-50 rotate-90 opacity-0"
+            }`}
+            strokeWidth={1.75}
+          />
+        </button>
+
+        <span className="h-4 w-px bg-hairline" aria-hidden="true" />
+
         <div className="flex h-full items-center">
           <button
             type="button"
@@ -209,7 +255,7 @@ export function TopNav({ activeTab, onTabChange }: TopNavProps) {
             type="button"
             onClick={handleClose}
             aria-label="Fechar janela"
-            className="flex h-full w-11 cursor-pointer items-center justify-center text-ink-secondary transition-colors hover:bg-signal-danger hover:text-ink-primary"
+            className="flex h-full w-11 cursor-pointer items-center justify-center text-ink-secondary transition-colors hover:bg-signal-danger hover:text-white"
           >
             <X className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>

@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { StatusBar } from "./components/layout/StatusBar";
-import { TopNav } from "./components/layout/TopNav";
+import { TopNav, type ThemeMode } from "./components/layout/TopNav";
 import {
   GUIDED_ACTIONS,
   INITIAL_AUDIT_ENTRIES,
@@ -24,6 +25,10 @@ import { PreferencesView } from "./views/PreferencesView";
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>("health");
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    const saved = window.localStorage.getItem("kaiju-theme");
+    return saved === "light" ? "light" : "dark";
+  });
   const [viewMode, setViewMode] = useState<ViewMode>("simple");
   const [powerPlan, setPowerPlan] = useState("Equilibrado");
   const [guidedPrompt, setGuidedPrompt] = useState<string | undefined>(undefined);
@@ -35,6 +40,57 @@ export default function App() {
 
   const activeProvider =
     providers.find((p) => p.id === activeProviderId) ?? providers[0];
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("light", theme === "light");
+    root.classList.toggle("dark", theme === "dark");
+    window.localStorage.setItem("kaiju-theme", theme);
+  }, [theme]);
+
+  function handleToggleTheme(origin: { x: number; y: number }) {
+    const nextTheme: ThemeMode = theme === "dark" ? "light" : "dark";
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+
+    if (!doc.startViewTransition) {
+      setTheme(nextTheme);
+      return;
+    }
+
+    const maxRadius = Math.hypot(
+      Math.max(origin.x, window.innerWidth - origin.x),
+      Math.max(origin.y, window.innerHeight - origin.y),
+    );
+
+    const transition = doc.startViewTransition(() => {
+      flushSync(() => {
+        setTheme(nextTheme);
+      });
+      const root = document.documentElement;
+      root.classList.toggle("light", nextTheme === "light");
+      root.classList.toggle("dark", nextTheme === "dark");
+    });
+
+    transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${origin.x}px ${origin.y}px)`,
+              `circle(${maxRadius}px at ${origin.x}px ${origin.y}px)`,
+            ],
+          },
+          {
+            duration: 520,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          },
+        );
+      })
+      .catch(() => {});
+  }
 
   function handleStartGuidedChat(prompt: string) {
     setGuidedPrompt(prompt);
@@ -157,7 +213,12 @@ export default function App() {
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-ink-primary">
-      <TopNav activeTab={activeTab} onTabChange={setActiveTab} />
+      <TopNav
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+      />
 
       <main className="flex flex-1 flex-col overflow-hidden">
         {activeTab === "health" && (

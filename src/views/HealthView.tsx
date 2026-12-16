@@ -61,8 +61,8 @@ export function HealthView({
           </div>
         </div>
 
-        {/* Metadados do sistema à direita */}
-        <div className="flex items-center gap-9">
+        {/* Metadados do sistema e ação principal à direita */}
+        <div className="flex items-center gap-7">
           <div className="flex flex-col items-end gap-0.5">
             <span className="tabular-metrics text-[9px] font-bold tracking-[0.13em] text-ink-tertiary uppercase">
               Plano de energia
@@ -82,6 +82,20 @@ export function HealthView({
               03h 14m
             </span>
           </div>
+
+          <span className="h-8 w-px bg-hairline" aria-hidden="true" />
+
+          <button
+            type="button"
+            onClick={() =>
+              onStartGuidedChat(
+                "Analise o estado atual do meu computador e me diga se existe algum ajuste seguro que traga ganho real.",
+              )
+            }
+            className="cursor-pointer rounded-[4px] bg-ink-primary px-4 py-2 text-xs font-semibold text-canvas transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
+          >
+            Analisar com IA
+          </button>
         </div>
       </section>
 

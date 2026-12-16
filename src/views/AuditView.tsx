@@ -7,6 +7,7 @@ interface AuditViewProps {
   entries: AuditEntry[];
   lastRestorePoint: string;
   onRevertEntry: (id: string) => void;
+  onCreateRestorePoint: () => void;
 }
 
 const FILTERS: AuditFilter[] = ["Todas", "Aplicadas", "Revertidas", "Recusadas"];
@@ -15,6 +16,7 @@ export function AuditView({
   entries,
   lastRestorePoint,
   onRevertEntry,
+  onCreateRestorePoint,
 }: AuditViewProps) {
   const [filter, setFilter] = useState<AuditFilter>("Todas");
   const [query, setQuery] = useState("");
@@ -87,6 +89,14 @@ export function AuditView({
               {lastRestorePoint}
             </span>
           </div>
+          <span className="h-9 w-px bg-hairline" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={onCreateRestorePoint}
+            className="cursor-pointer rounded-[4px] border border-hairline px-3.5 py-2 text-xs font-medium text-ink-primary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
+          >
+            Criar ponto de restauração
+          </button>
         </div>
       </section>
 

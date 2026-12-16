@@ -133,77 +133,6 @@ export default function App() {
     );
   }
 
-  // Ações contextuais no canto direito da barra superior
-  const topRightSlot =
-    activeTab === "health" ? (
-      <>
-        <div
-          className="inline-flex items-center rounded-[4px] border border-hairline bg-canvas p-[2px]"
-          role="group"
-          aria-label="Modo de visualização"
-        >
-          <button
-            type="button"
-            onClick={() => setViewMode("simple")}
-            className={`cursor-pointer rounded-[3px] px-3 py-1 text-[11px] transition-colors ${
-              viewMode === "simple"
-                ? "bg-elevated font-semibold text-ink-primary"
-                : "text-ink-secondary hover:text-ink-primary"
-            }`}
-          >
-            Simples
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("technical")}
-            className={`cursor-pointer rounded-[3px] px-3 py-1 text-[11px] transition-colors ${
-              viewMode === "technical"
-                ? "bg-elevated font-semibold text-ink-primary"
-                : "text-ink-secondary hover:text-ink-primary"
-            }`}
-          >
-            Técnico
-          </button>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("ai")}
-          className="cursor-pointer rounded-[4px] bg-ink-primary px-3.5 py-1.5 text-xs font-semibold text-canvas transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
-        >
-          Analisar com IA
-        </button>
-      </>
-    ) : activeTab === "ai" ? (
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2">
-          <span className="h-1.5 w-1.5 rounded-full bg-kaiju-blue" />
-          <span className="tabular-metrics text-xs font-medium text-ink-primary">
-            {activeProvider.defaultModel}
-          </span>
-        </div>
-        <span className="text-[11px] text-ink-tertiary">•</span>
-        <span className="tabular-metrics text-[11px] text-ink-secondary">
-          {activeProvider.name}
-        </span>
-      </div>
-    ) : activeTab === "audit" ? (
-      <button
-        type="button"
-        onClick={handleCreateRestorePoint}
-        className="cursor-pointer rounded-[4px] border border-hairline px-3.5 py-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
-      >
-        Criar ponto de restauração
-      </button>
-    ) : (
-      <div className="flex items-center gap-2">
-        <span className="h-[5px] w-[5px] rounded-full bg-kaiju-blue" />
-        <span className="tabular-metrics text-[11px] text-ink-secondary">
-          Windows Credential Manager ativo
-        </span>
-      </div>
-    );
-
   // Textos da Status Bar conforme a aba ativa
   const statusCopy =
     activeTab === "health"
@@ -231,7 +160,10 @@ export default function App() {
       <TopNav
         activeTab={activeTab}
         onTabChange={setActiveTab}
-        rightSlot={topRightSlot}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        activeModelName={activeProvider.defaultModel}
+        isProviderConnected={activeProvider.connected}
       />
 
       <main className="flex flex-1 flex-col overflow-hidden">
@@ -261,6 +193,7 @@ export default function App() {
             entries={auditEntries}
             lastRestorePoint={lastRestorePoint}
             onRevertEntry={handleRevertEntry}
+            onCreateRestorePoint={handleCreateRestorePoint}
           />
         )}
 

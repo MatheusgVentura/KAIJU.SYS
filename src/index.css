@@ -41,11 +41,11 @@
 html.light {
   /* Modo Claro (Swiss Editorial Mineral — alto contraste e conforto visual) */
   color-scheme: light;
-  --kaiju-canvas: #f6f7f9;
+  --kaiju-canvas: #f5f7fa;
   --kaiju-surface: #ffffff;
-  --kaiju-elevated: #eceff4;
-  --kaiju-hairline: #dfe4ec;
-  --kaiju-hairline-soft: #eaedf3;
+  --kaiju-elevated: #e8ecf2;
+  --kaiju-hairline: #c7d0dd;
+  --kaiju-hairline-soft: #d8dfe9;
   --kaiju-ink-primary: #0b0e14;
   --kaiju-ink-secondary: #4e5768;
   --kaiju-ink-tertiary: #848e9f;

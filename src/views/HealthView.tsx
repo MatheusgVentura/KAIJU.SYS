@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { ArrowRight, HelpCircle } from "lucide-react";
-import { SegmentedMeter } from "../components/ui/SegmentedMeter";
+import { HelpCircle } from "lucide-react";
+import { RadialHealthGauge } from "../components/ui/RadialHealthGauge";
+import { SparklineChart } from "../components/ui/SparklineChart";
 import type {
   GuidedAction,
   HardwareMetric,
@@ -17,6 +18,9 @@ interface HealthViewProps {
   onStartGuidedChat: (prompt: string) => void;
 }
 
+const CPU_HISTORY = [18, 22, 19, 31, 25, 36, 27, 29, 24];
+const GPU_HISTORY = [10, 12, 9, 15, 13, 11, 14, 12, 12];
+
 export function HealthView({
   viewMode,
   powerPlan,
@@ -28,62 +32,114 @@ export function HealthView({
   const [expandedHelpId, setExpandedHelpId] = useState<string | null>(null);
   const [showAllProcesses, setShowAllProcesses] = useState(false);
 
-  const visibleProcesses = showAllProcesses ? processes : processes.slice(0, 5);
+  const cpu = metrics.find((m) => m.id === "cpu") ?? metrics[0];
+  const gpu = metrics.find((m) => m.id === "gpu") ?? metrics[1];
+  const ram = metrics.find((m) => m.id === "ram") ?? metrics[2];
+  const disk = metrics.find((m) => m.id === "disk") ?? metrics[3];
 
-  return (
-    <div className="flex flex-1 flex-col overflow-y-auto bg-canvas">
-      {/* ZONA 1 — Ponto Focal Dominante (Editorial Assimétrico) */}
-      <section className="flex flex-wrap items-center justify-between gap-8 border-b border-hairline px-10 py-8">
-        <div className="flex flex-wrap items-center gap-11">
-          <div className="flex flex-col gap-1">
-            <span className="tabular-metrics text-[10px] font-bold tracking-[0.15em] text-ink-tertiary uppercase">
-              Índice de saúde
+  const visibleProcesses = showAllProcesses ? processes : processes.slice(0, 4);
+
+  function renderLinearModule(metric: HardwareMetric, subtitle: string) {
+    const isHelpOpen = expandedHelpId === metric.id;
+    const isWarn = Boolean(metric.isWarning);
+
+    return (
+      <div className="flex flex-col justify-between gap-3 px-8 py-6">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span
+              className={`tabular-metrics text-[10px] font-bold tracking-[0.14em] uppercase ${
+                isWarn ? "text-signal-warn" : "text-ink-tertiary"
+              }`}
+            >
+              {metric.label}
             </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-[72px] leading-[0.95] font-bold tracking-[-0.04em] text-ink-primary">
-                92
-              </span>
-              <span className="tabular-metrics text-base text-ink-tertiary">
-                /100
-              </span>
-            </div>
+            {viewMode === "simple" && (
+              <button
+                type="button"
+                onClick={() => setExpandedHelpId(isHelpOpen ? null : metric.id)}
+                title="Explicação simples"
+                className="cursor-pointer text-ink-tertiary transition-colors hover:text-ink-primary"
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
+          <span className="tabular-metrics text-xs text-ink-secondary">
+            {subtitle}
+          </span>
+        </div>
 
-          <div className="max-w-[640px] space-y-2">
-            <h1 className="text-2xl font-medium tracking-[-0.02em] text-ink-primary">
-              Seu computador está operando com folga.
-            </h1>
-            <p className="text-[13px] leading-5 text-ink-secondary">
-              Processador, placa de vídeo e memória estão frios e leves. O único
-              ponto de atenção é o Disco C: em 84% — uma limpeza segura pode
-              liberar espaço sem apagar arquivos pessoais.
-            </p>
+        {/* Percentual + Barra linear de precisão com marcador físico de 85% */}
+        <div className="flex items-center gap-4">
+          <span className="tabular-metrics w-16 text-[30px] leading-none font-medium tracking-[-0.03em] text-ink-primary">
+            {metric.usagePercent}%
+          </span>
+
+          <div className="relative flex h-4 flex-1 items-center">
+            <div className="h-[6px] w-full overflow-hidden rounded-[2px] bg-hairline">
+              <div
+                className={`h-full rounded-[2px] transition-all duration-300 ${
+                  isWarn ? "bg-signal-warn" : "bg-kaiju-blue"
+                }`}
+                style={{ width: `${Math.min(100, metric.usagePercent)}%` }}
+              />
+            </div>
+            {/* Marca física do limite de atenção em 85% */}
+            <span
+              aria-hidden="true"
+              title="Limite recomendado (85%)"
+              className="pointer-events-none absolute top-0 bottom-0 left-[85%] w-px bg-ink-tertiary"
+            />
           </div>
         </div>
 
-        {/* Metadados do sistema e ação principal à direita */}
-        <div className="flex items-center gap-7">
-          <div className="flex flex-col items-end gap-0.5">
-            <span className="tabular-metrics text-[9px] font-bold tracking-[0.13em] text-ink-tertiary uppercase">
-              Plano de energia
-            </span>
-            <span className="text-[13px] font-medium text-ink-primary">
-              {powerPlan}
-            </span>
+        {isHelpOpen && viewMode === "simple" ? (
+          <p className="text-[11px] leading-4 text-ink-secondary">
+            {metric.explanation}
+          </p>
+        ) : viewMode === "technical" ? (
+          <p className="tabular-metrics text-[11px] text-ink-secondary">
+            {metric.technicalDetails.join("  •  ")}
+          </p>
+        ) : (
+          <p
+            className={`text-xs ${
+              isWarn ? "font-medium text-signal-warn" : "text-ink-secondary"
+            }`}
+          >
+            {metric.humanStatus}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid flex-1 grid-cols-1 overflow-y-auto bg-canvas lg:grid-cols-12">
+      {/* COLUNA ESQUERDA (35%): Coluna Heroica com Anel Radial KAIJU */}
+      <aside className="flex flex-col items-center justify-between gap-7 border-b border-hairline bg-surface px-10 py-9 lg:col-span-4 lg:border-r lg:border-b-0">
+        <div className="flex w-full items-center justify-between">
+          <span className="tabular-metrics text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
+            Diagnóstico em tempo real
+          </span>
+          <span className="tabular-metrics text-[10px] font-medium text-kaiju-blue">
+            1.0s
+          </span>
+        </div>
+
+        <div className="flex flex-col items-center gap-6 text-center">
+          <RadialHealthGauge score={92} statusLabel="Saudável" />
+
+          <div className="max-w-[330px] space-y-2">
+            <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
+              Operando com folga.
+            </h1>
+            <p className="text-[13px] leading-5 text-ink-secondary">
+              CPU, GPU e memória estão frias e leves. Apenas o Disco C: atingiu
+              84% — limpeza segura recomendada.
+            </p>
           </div>
-
-          <span className="h-8 w-px bg-hairline" aria-hidden="true" />
-
-          <div className="flex flex-col items-end gap-0.5">
-            <span className="tabular-metrics text-[9px] font-bold tracking-[0.13em] text-ink-tertiary uppercase">
-              Tempo ligado
-            </span>
-            <span className="tabular-metrics text-[13px] font-medium text-kaiju-blue">
-              03h 14m
-            </span>
-          </div>
-
-          <span className="h-8 w-px bg-hairline" aria-hidden="true" />
 
           <button
             type="button"
@@ -92,229 +148,179 @@ export function HealthView({
                 "Analise o estado atual do meu computador e me diga se existe algum ajuste seguro que traga ganho real.",
               )
             }
-            className="cursor-pointer rounded-[4px] bg-ink-primary px-4 py-2 text-xs font-semibold text-canvas transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
+            className="cursor-pointer rounded-[6px] bg-ink-primary px-6 py-2.5 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
           >
-            Analisar com IA
+            Analisar meu PC com IA
           </button>
         </div>
-      </section>
 
-      {/* ZONA 2 — Faixa de Telemetria Modular (4 colunas separadas por hairline 1px) */}
-      <section
-        aria-label="Telemetria de hardware"
-        className="grid grid-cols-1 border-b border-hairline md:grid-cols-2 xl:grid-cols-4"
-      >
-        {metrics.map((metric, idx) => {
-          const isHelpOpen = expandedHelpId === metric.id;
-          return (
-            <div
-              key={metric.id}
-              className={`flex min-h-[212px] flex-col justify-between gap-4 px-9 py-6 ${
-                idx < metrics.length - 1
-                  ? "border-b border-hairline xl:border-r xl:border-b-0"
-                  : ""
-              }`}
-            >
-              <div className="space-y-3.5">
+        <div className="flex w-full items-center justify-between border-t border-hairline pt-5">
+          <div className="space-y-0.5">
+            <span className="tabular-metrics block text-[9px] font-bold tracking-[0.13em] text-ink-tertiary uppercase">
+              Energia
+            </span>
+            <span className="text-[13px] font-medium text-ink-primary">
+              {powerPlan}
+            </span>
+          </div>
+          <div className="space-y-0.5 text-right">
+            <span className="tabular-metrics block text-[9px] font-bold tracking-[0.13em] text-ink-tertiary uppercase">
+              Atividade
+            </span>
+            <span className="tabular-metrics text-[13px] font-medium text-kaiju-blue">
+              03h 14m
+            </span>
+          </div>
+        </div>
+      </aside>
+
+      {/* COLUNA DIREITA (65%): Workspace Assimétrico de Telemetria */}
+      <div className="flex flex-col lg:col-span-8">
+        {/* LINHA 1: CPU e GPU com Sparklines em tempo real */}
+        <section className="grid grid-cols-1 border-b border-hairline md:grid-cols-2">
+          {[
+            { metric: cpu, points: CPU_HISTORY, meta: "46°C  •  3.8 GHz", highlight: true },
+            { metric: gpu, points: GPU_HISTORY, meta: "39°C  •  1.8 / 12 GB", highlight: false },
+          ].map(({ metric, points, meta, highlight }, idx) => {
+            const isHelpOpen = expandedHelpId === metric.id;
+            return (
+              <div
+                key={metric.id}
+                className={`flex flex-col justify-between gap-4 px-8 py-6 ${
+                  idx === 0 ? "border-b border-hairline md:border-r md:border-b-0" : ""
+                }`}
+              >
                 <div className="flex items-center justify-between">
-                  <span
-                    className={`tabular-metrics text-[10px] font-bold tracking-[0.13em] uppercase ${
-                      metric.isWarning ? "text-signal-warn" : "text-ink-tertiary"
-                    }`}
-                  >
+                  <span className="tabular-metrics text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
                     {metric.label}
                   </span>
-
-                  <div className="flex items-center gap-2">
-                    {metric.isWarning && (
-                      <span
-                        className="h-1.5 w-1.5 rounded-full bg-signal-warn"
-                        title="Atenção recomendada"
-                      />
-                    )}
-                    {viewMode === "simple" && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedHelpId(isHelpOpen ? null : metric.id)
-                        }
-                        aria-expanded={isHelpOpen}
-                        title="Explicação simples"
-                        className="cursor-pointer text-ink-tertiary transition-colors hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
-                      >
-                        <HelpCircle className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
+                  {viewMode === "simple" && (
+                    <button
+                      type="button"
+                      onClick={() => setExpandedHelpId(isHelpOpen ? null : metric.id)}
+                      title="Explicação simples"
+                      className="cursor-pointer text-ink-tertiary transition-colors hover:text-ink-primary"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
 
-                <div className="flex items-baseline gap-2.5">
-                  <span className="tabular-metrics text-[38px] leading-none font-medium tracking-[-0.03em] text-ink-primary">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="tabular-metrics text-[42px] leading-none font-medium tracking-[-0.04em] text-ink-primary">
                     {metric.usagePercent}%
                   </span>
-                  <span className="tabular-metrics text-xs text-ink-secondary">
-                    {metric.secondaryValue}
-                  </span>
-                </div>
-
-                <SegmentedMeter
-                  percent={metric.usagePercent}
-                  segments={26}
-                  tone={metric.isWarning ? "warn" : "accent"}
-                />
-              </div>
-
-              {/* Camada Humana vs Camada Técnica */}
-              {isHelpOpen && viewMode === "simple" ? (
-                <p className="text-[11px] leading-4 text-ink-secondary">
-                  {metric.explanation}
-                </p>
-              ) : viewMode === "technical" ? (
-                <div className="space-y-1">
-                  {metric.technicalDetails.map((line) => (
-                    <p
-                      key={line}
-                      className="tabular-metrics text-[11px] text-ink-secondary"
-                    >
-                      {line}
-                    </p>
-                  ))}
-                </div>
-              ) : (
-                <div className="space-y-0.5">
-                  <p
-                    className={`text-xs font-medium ${
-                      metric.isWarning ? "text-signal-warn" : "text-ink-primary"
+                  <span
+                    className={`tabular-metrics text-[13px] ${
+                      highlight ? "font-medium text-kaiju-blue" : "text-ink-secondary"
                     }`}
                   >
-                    {metric.humanStatus}
-                  </p>
-                  <p className="tabular-metrics text-[11px] text-ink-tertiary">
-                    {metric.hardwareSummary}
-                  </p>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </section>
-
-      {/* ZONA 3 — Divisão Assimétrica 62% / 38% */}
-      <section className="grid flex-1 grid-cols-1 lg:grid-cols-12">
-        {/* Esquerda: Tabela limpa de processos */}
-        <div className="flex flex-col gap-4 px-10 py-7 lg:col-span-7 lg:border-r lg:border-hairline">
-          <div className="flex items-center justify-between">
-            <h2 className="tabular-metrics text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
-              Consumo ativo — maiores processos
-            </h2>
-            <button
-              type="button"
-              onClick={() => setShowAllProcesses((v) => !v)}
-              className="cursor-pointer text-xs font-medium text-ink-secondary transition-colors hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
-            >
-              {showAllProcesses ? "Recolher" : "Ver todos"}
-            </button>
-          </div>
-
-          <div className="w-full">
-            <div className="flex items-center justify-between pb-2.5">
-              <span className="tabular-metrics text-[10px] font-medium tracking-[0.11em] text-ink-tertiary uppercase">
-                Aplicativo
-              </span>
-              <div className="flex items-center gap-11">
-                {viewMode === "technical" && (
-                  <span className="tabular-metrics w-14 text-right text-[10px] font-medium tracking-[0.11em] text-ink-tertiary uppercase">
-                    PID
+                    {meta}
                   </span>
+                </div>
+
+                <SparklineChart points={points} height={56} />
+
+                {isHelpOpen && viewMode === "simple" ? (
+                  <p className="text-[11px] leading-4 text-ink-secondary">
+                    {metric.explanation}
+                  </p>
+                ) : viewMode === "technical" ? (
+                  <p className="tabular-metrics text-[11px] text-ink-secondary">
+                    {metric.technicalDetails.join("  •  ")}
+                  </p>
+                ) : (
+                  <p className="text-xs text-ink-secondary">
+                    {metric.hardwareSummary.split("•")[0].trim()} • {metric.humanStatus}
+                  </p>
                 )}
-                <span className="tabular-metrics w-16 text-right text-[10px] font-medium tracking-[0.11em] text-ink-tertiary uppercase">
-                  Memória
-                </span>
-                <span className="tabular-metrics w-12 text-right text-[10px] font-medium tracking-[0.11em] text-ink-tertiary uppercase">
-                  CPU
-                </span>
               </div>
+            );
+          })}
+        </section>
+
+        {/* LINHA 2: RAM e DISCO com barras lineares e marca de 85% */}
+        <section className="grid grid-cols-1 border-b border-hairline md:grid-cols-2">
+          <div className="border-b border-hairline md:border-r md:border-b-0">
+            {renderLinearModule(ram, "15.4 / 32 GB DDR4")}
+          </div>
+          <div>{renderLinearModule(disk, "160 GB livres de 1 TB")}</div>
+        </section>
+
+        {/* LINHA 3: Maiores consumidores + Atalhos guiados em linha */}
+        <section className="flex flex-1 flex-col gap-3.5 px-8 py-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <h2 className="tabular-metrics text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
+                Maiores consumidores agora
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowAllProcesses((v) => !v)}
+                className="cursor-pointer text-[11px] text-ink-secondary transition-colors hover:text-ink-primary"
+              >
+                {showAllProcesses ? "Recolher" : "Ver todos"}
+              </button>
             </div>
 
-            <div className="divide-y divide-hairline-soft border-t border-hairline-soft">
-              {visibleProcesses.map((proc, index) => (
-                <div
-                  key={proc.pid}
-                  className="flex items-center justify-between py-3 transition-colors hover:bg-surface/70"
-                >
-                  <div className="flex items-center gap-3">
-                    {/* Slot fixo de 44px garante alinhamento vertical rigoroso dos nomes */}
-                    <div className="flex w-11 items-center">
-                      <span
-                        className={`h-[3px] rounded-[1px] ${
-                          index === 0 ? "bg-kaiju-blue/90" : "bg-ink-secondary/45"
-                        }`}
-                        style={{
-                          width: `${Math.max(6, Math.round(proc.impactPercent * 0.5))}px`,
-                        }}
-                      />
-                    </div>
-                    <span className="text-[13px] font-medium text-ink-primary">
-                      {proc.name}
+            {/* Atalhos guiados rápidos em linha */}
+            <div className="flex flex-wrap items-center gap-2.5 text-[11.5px]">
+              {guidedActions.map((act, idx) => (
+                <div key={act.id} className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onStartGuidedChat(act.prompt)}
+                    className="cursor-pointer font-medium text-kaiju-blue transition-opacity hover:opacity-80"
+                  >
+                    {act.id === "gaming"
+                      ? "Preparar para jogos"
+                      : act.id === "disk-cleanup"
+                        ? "Limpar Disco C:"
+                        : "Acelerar boot →"}
+                  </button>
+                  {idx < guidedActions.length - 1 && (
+                    <span className="text-hairline" aria-hidden="true">
+                      •
                     </span>
-                    <span className="text-xs text-ink-tertiary">
-                      {proc.context}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-11">
-                    {viewMode === "technical" && (
-                      <span className="tabular-metrics w-14 text-right text-xs text-ink-tertiary">
-                        {proc.pid}
-                      </span>
-                    )}
-                    <span className="tabular-metrics w-16 text-right text-xs font-medium text-ink-primary">
-                      {proc.memoryGb.toFixed(2)} GB
-                    </span>
-                    <span className="tabular-metrics w-12 text-right text-xs text-ink-secondary">
-                      {proc.cpuPercent.toFixed(1)}%
-                    </span>
-                  </div>
+                  )}
                 </div>
               ))}
             </div>
           </div>
-        </div>
 
-        {/* Direita: Ações Guiadas com IA */}
-        <div className="flex flex-col gap-4 border-t border-hairline px-10 py-7 lg:col-span-5 lg:border-t-0">
-          <div className="space-y-1.5">
-            <h2 className="tabular-metrics text-[10px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
-              Ações guiadas com IA
-            </h2>
-            <p className="text-xs leading-[18px] text-ink-secondary">
-              Selecione um objetivo em linguagem simples. A IA analisa sua
-              máquina e propõe mudanças revisáveis.
-            </p>
-          </div>
-
-          <div className="mt-1 divide-y divide-hairline border-t border-b border-hairline">
-            {guidedActions.map((action) => (
-              <button
-                key={action.id}
-                type="button"
-                onClick={() => onStartGuidedChat(action.prompt)}
-                className="group flex w-full cursor-pointer items-center justify-between gap-4 py-4 text-left transition-colors hover:bg-surface/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-kaiju-blue"
+          <div className="divide-y divide-hairline-soft border-t border-hairline-soft">
+            {visibleProcesses.map((proc) => (
+              <div
+                key={proc.pid}
+                className="flex items-center justify-between py-2.5 transition-colors hover:bg-surface/60"
               >
-                <div className="space-y-1">
-                  <p className="text-[13px] font-semibold text-ink-primary transition-colors group-hover:text-kaiju-blue">
-                    {action.title}
-                  </p>
-                  <p className="text-[11px] leading-4 text-ink-secondary">
-                    {action.description}
-                  </p>
+                <div className="flex items-center gap-3">
+                  <span className="text-[13px] font-medium text-ink-primary">
+                    {proc.name}
+                  </span>
+                  <span className="text-xs text-ink-tertiary">
+                    {proc.context}
+                  </span>
                 </div>
-                <ArrowRight className="h-4 w-4 shrink-0 text-ink-tertiary transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-kaiju-blue" />
-              </button>
+
+                <div className="flex items-center gap-9">
+                  {viewMode === "technical" && (
+                    <span className="tabular-metrics w-14 text-right text-[11px] text-ink-tertiary">
+                      PID {proc.pid}
+                    </span>
+                  )}
+                  <span className="tabular-metrics w-16 text-right text-xs font-medium text-ink-primary">
+                    {proc.memoryGb.toFixed(2)} GB
+                  </span>
+                  <span className="tabular-metrics w-12 text-right text-xs text-ink-secondary">
+                    {proc.cpuPercent.toFixed(1)}%
+                  </span>
+                </div>
+              </div>
             ))}
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 
 interface RadialHealthGaugeProps {
   score: number;
@@ -9,6 +9,7 @@ export function RadialHealthGauge({
   score,
   statusLabel,
 }: RadialHealthGaugeProps) {
+  const uid = useId().replace(/:/g, "");
   const clamped = Math.max(0, Math.min(100, score));
   const radius = 78;
   const circumference = 2 * Math.PI * radius;
@@ -49,7 +50,6 @@ export function RadialHealthGauge({
     };
   }, [clamped]);
 
-  // Loop de mola (lerp) em rAF — zero re-renders e nitidez HD preservada
   function startSpringLoop() {
     if (rafId.current !== null) return;
 
@@ -78,7 +78,6 @@ export function RadialHealthGauge({
         Math.abs(tgt.py - cur.py) < 0.02;
 
       if (settled && tgt.rx === 0 && tgt.ry === 0) {
-        // Zera transformações ao repousar para garantir subpixel rendering 100% HD
         el.style.setProperty("--tilt-x", "0deg");
         el.style.setProperty("--tilt-y", "0deg");
         el.style.setProperty("--px", "0px");
@@ -116,8 +115,8 @@ export function RadialHealthGauge({
     const rect = el.getBoundingClientRect();
     const normX = (e.clientX - rect.left) / rect.width;
     const normY = (e.clientY - rect.top) / rect.height;
-    const dx = normX - 0.5; // -0.5..0.5
-    const dy = normY - 0.5; // -0.5..0.5
+    const dx = normX - 0.5;
+    const dy = normY - 0.5;
 
     target.current = {
       rx: -dy * 16,
@@ -144,12 +143,18 @@ export function RadialHealthGauge({
     ? circumference * (1 - clamped / 100)
     : circumference;
 
-  const strokeColor =
-    clamped < 60
-      ? "var(--kaiju-danger)"
-      : clamped < 75
-        ? "var(--kaiju-warn)"
-        : "var(--kaiju-blue)";
+  const isCritical = clamped < 60;
+  const isWarn = clamped >= 60 && clamped < 75;
+
+  const strokeColor = isCritical
+    ? "var(--kaiju-danger)"
+    : isWarn
+      ? "var(--kaiju-warn)"
+      : "var(--kaiju-blue)";
+
+  // Nível visual elegante do líquido dentro da cápsula (y=170 é vazio, y=72 é ~78% cheio)
+  const fillRatio = arcMounted ? Math.max(0.22, Math.min(0.82, clamped / 115)) : 0.05;
+  const liquidTopY = 170 - fillRatio * 116;
 
   return (
     <div
@@ -171,17 +176,18 @@ export function RadialHealthGauge({
         "--spot-y": "50%",
       }}
     >
-      {/* Palco 3D sem translateZ de zoom (evita rasterização borrada no Chromium/WebView2) */}
       <div
         className="relative flex h-[216px] w-[216px] items-center justify-center"
         style={{
           transform: isHovered
             ? "rotateX(var(--tilt-x)) rotateY(var(--tilt-y))"
             : "none",
-          transition: isHovered ? "none" : "transform 320ms cubic-bezier(0.22, 1, 0.36, 1)",
+          transition: isHovered
+            ? "none"
+            : "transform 320ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
       >
-        {/* CAMADA 0: Spotlight magnético radial no interior do círculo */}
+        {/* CAMADA 0: Spotlight magnético radial */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-[26px] rounded-full transition-opacity duration-300"
@@ -192,7 +198,7 @@ export function RadialHealthGauge({
           }}
         />
 
-        {/* CAMADA 1 (Fundo — parallax leve 0.35x): Anel tracejado externo em rotação */}
+        {/* CAMADA 1 (Fundo — parallax 0.35x): Anel tracejado externo + Líquido interno vivo */}
         <svg
           width="216"
           height="216"
@@ -207,6 +213,24 @@ export function RadialHealthGauge({
               : "none",
           }}
         >
+          <defs>
+            <clipPath id={`inner-sphere-${uid}`}>
+              <circle cx="108" cy="108" r="60" />
+            </clipPath>
+            <linearGradient
+              id={`liquid-grad-${uid}`}
+              x1="0%"
+              y1="0%"
+              x2="0%"
+              y2="100%"
+            >
+              <stop offset="0%" stopColor={strokeColor} stopOpacity="0.34" />
+              <stop offset="65%" stopColor={strokeColor} stopOpacity="0.16" />
+              <stop offset="100%" stopColor={strokeColor} stopOpacity="0.06" />
+            </linearGradient>
+          </defs>
+
+          {/* Anel tracejado externo */}
           <circle
             cx="108"
             cy="108"
@@ -216,17 +240,43 @@ export function RadialHealthGauge({
             strokeDasharray="3 6"
             className={isHovered ? "gauge-orbit-hover" : "gauge-orbit"}
           />
+
+          {/* Cápsula líquida interna com 2 ondas fluidas em loop contínuo */}
+          <g clipPath={`url(#inner-sphere-${uid})`}>
+            <g
+              style={{
+                transform: `translateY(${liquidTopY.toFixed(1)}px)`,
+                transition: "transform 1100ms cubic-bezier(0.22, 1, 0.36, 1)",
+              }}
+            >
+              {/* Onda traseira (mais suave e lenta) */}
+              <path
+                className="gauge-liquid-back"
+                d="M 0 10 Q 30 0, 60 10 T 120 10 T 180 10 T 240 10 T 300 10 T 360 10 T 420 10 T 480 10 L 480 160 L 0 160 Z"
+                fill={strokeColor}
+                fillOpacity="0.14"
+              />
+              {/* Onda frontal (crista líquida brilhante) */}
+              <path
+                className="gauge-liquid-front"
+                d="M 0 12 Q 30 22, 60 12 T 120 12 T 180 12 T 240 12 T 300 12 T 360 12 T 420 12 T 480 12 L 480 160 L 0 160 Z"
+                fill={`url(#liquid-grad-${uid})`}
+              />
+            </g>
+          </g>
+
+          {/* Borda fina da cápsula interna */}
           <circle
             cx="108"
             cy="108"
-            r="61"
+            r="60.5"
             stroke="var(--kaiju-gauge-ring)"
             strokeWidth="1.1"
             opacity="0.7"
           />
         </svg>
 
-        {/* CAMADA 2 (Meio — parallax 0.7x): Trilho + Arco Ciano + Breathing + Feixe de Luz */}
+        {/* CAMADA 2 (Meio — parallax 0.7x): Trilho + Arco Líquido Ciano (sem linha branca!) */}
         <svg
           width="216"
           height="216"
@@ -241,6 +291,20 @@ export function RadialHealthGauge({
               : "none",
           }}
         >
+          <defs>
+            <linearGradient
+              id={`arc-liquid-${uid}`}
+              x1="0%"
+              y1="0%"
+              x2="100%"
+              y2="100%"
+            >
+              <stop offset="0%" stopColor={strokeColor} stopOpacity="1" />
+              <stop offset="55%" stopColor={strokeColor} stopOpacity="0.82" />
+              <stop offset="100%" stopColor={strokeColor} stopOpacity="1" />
+            </linearGradient>
+          </defs>
+
           <circle
             cx="108"
             cy="108"
@@ -253,9 +317,9 @@ export function RadialHealthGauge({
             cx="108"
             cy="108"
             r={radius}
-            stroke={strokeColor}
+            stroke={`url(#arc-liquid-${uid})`}
             strokeWidth="8.5"
-            strokeLinecap="butt"
+            strokeLinecap="round"
             strokeDasharray={circumference}
             strokeDashoffset={dashOffset}
             transform="rotate(-90 108 108)"
@@ -265,23 +329,9 @@ export function RadialHealthGauge({
                 "stroke-dashoffset 1050ms cubic-bezier(0.22, 1, 0.36, 1)",
             }}
           />
-
-          {arcMounted && (
-            <circle
-              cx="108"
-              cy="108"
-              r={radius}
-              stroke="var(--kaiju-gauge-sweep)"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeDasharray={`26 ${circumference}`}
-              transform="rotate(-90 108 108)"
-              className="gauge-arc-sweep"
-            />
-          )}
         </svg>
 
-        {/* CAMADA 3 (Frente — parallax 1.15x, 100% HD sem upscale 3D): Número + Status */}
+        {/* CAMADA 3 (Frente — parallax 1.15x, 100% HD): Número + Status */}
         <div
           className="pointer-events-none relative flex flex-col items-center justify-center transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{

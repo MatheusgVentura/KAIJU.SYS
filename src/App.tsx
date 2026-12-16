@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { StatusBar } from "./components/layout/StatusBar";
 import { TopNav, type ThemeMode } from "./components/layout/TopNav";
 import {
   GUIDED_ACTIONS,
@@ -189,28 +188,6 @@ export default function App() {
     );
   }
 
-  // Textos da Status Bar conforme a aba ativa
-  const statusCopy =
-    activeTab === "health"
-      ? {
-          left: "PROTEÇÃO ATIVA — Aprovação manual obrigatória para qualquer mudança",
-          right: "LEITURA 1.0s   •   v0.1.0 MIT",
-        }
-      : activeTab === "ai"
-        ? {
-            left: "BACKUP AUTOMÁTICO — Toda mudança aprovada pode ser revertida na aba Auditoria",
-            right: "BYOK SEGURO   •   WINDOWS CREDENTIAL MANAGER",
-          }
-        : activeTab === "audit"
-          ? {
-              left: "AUDITORIA LOCAL — SQLite no perfil do usuário",
-              right: `${auditEntries.length} REGISTROS   •   ROLLBACK EM 1 CLIQUE`,
-            }
-          : {
-              left: "CREDENCIAIS PROTEGIDAS — Nenhuma chave sai do seu computador exceto para o provedor escolhido",
-              right: "OPEN-SOURCE MIT   •   KAIJU.SYS v0.1.0",
-            };
-
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-ink-primary">
       <TopNav
@@ -264,8 +241,6 @@ export default function App() {
           />
         )}
       </main>
-
-      <StatusBar leftText={statusCopy.left} rightText={statusCopy.right} />
     </div>
   );
 }

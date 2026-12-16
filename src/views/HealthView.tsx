@@ -126,8 +126,8 @@ export function HealthView({
 
   return (
     <div className="grid flex-1 grid-cols-1 overflow-y-auto bg-canvas lg:grid-cols-12">
-      {/* COLUNA ESQUERDA (35%): Coluna Heroica com Ambient Aurora + Anel Radial 3D */}
-      <aside className="relative flex flex-col items-center justify-between gap-7 overflow-hidden bg-surface px-10 py-9 lg:col-span-4">
+      {/* COLUNA ESQUERDA (35%): Coluna Heroica com Ambient Aurora dissolvendo sem corte seco */}
+      <aside className="relative flex flex-col items-center justify-between gap-7 overflow-hidden bg-canvas px-10 py-9 lg:col-span-4">
         <AmbientAurora status={auroraStatus} />
 
         <div className="relative z-10 flex w-full items-center justify-between">

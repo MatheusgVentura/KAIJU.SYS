@@ -171,6 +171,13 @@ export function AmbientAurora({ status = "healthy" }: AmbientAuroraProps) {
     <div
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+      style={{
+        /* Dissolve suavemente na borda direita e nas extremidades superior/inferior — zero corte seco! */
+        maskImage:
+          "linear-gradient(to right, black 0%, black 58%, transparent 98%)",
+        WebkitMaskImage:
+          "linear-gradient(to right, black 0%, black 58%, transparent 98%)",
+      }}
     >
       {/* Modo Escuro */}
       <div className="aurora-dark-only absolute inset-0 transition-opacity duration-500">
@@ -190,7 +197,7 @@ export function AmbientAurora({ status = "healthy" }: AmbientAuroraProps) {
           className="absolute inset-0"
           style={{
             background:
-              "radial-gradient(ellipse 84% 76% at 50% 48%, rgba(12, 14, 19, 0.30) 0%, rgba(12, 14, 19, 0.16) 62%, rgba(12, 14, 19, 0.62) 100%)",
+              "radial-gradient(ellipse 74% 68% at 46% 48%, rgba(8, 9, 12, 0.22) 0%, rgba(8, 9, 12, 0.10) 58%, rgba(8, 9, 12, 0.58) 100%)",
           }}
         />
       </div>
@@ -213,7 +220,7 @@ export function AmbientAurora({ status = "healthy" }: AmbientAuroraProps) {
           className="absolute inset-0"
           style={{
             background:
-              "radial-gradient(ellipse 64% 52% at 50% 48%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.08) 65%, rgba(255, 255, 255, 0.22) 100%)",
+              "radial-gradient(ellipse 72% 64% at 46% 48%, rgba(245, 247, 250, 0.28) 0%, rgba(245, 247, 250, 0.06) 60%, rgba(245, 247, 250, 0.44) 100%)",
           }}
         />
       </div>

@@ -188,7 +188,7 @@ export function RadialHealthGauge({
           style={{
             opacity: isHovered ? 1 : 0,
             background:
-              "radial-gradient(circle 84px at var(--spot-x) var(--spot-y), rgba(56, 232, 255, 0.16), transparent 72%)",
+              "radial-gradient(circle 84px at var(--spot-x) var(--spot-y), var(--kaiju-gauge-spot), transparent 72%)",
           }}
         />
 
@@ -211,8 +211,8 @@ export function RadialHealthGauge({
             cx="108"
             cy="108"
             r="98"
-            stroke="var(--kaiju-hairline)"
-            strokeWidth="1.5"
+            stroke="var(--kaiju-gauge-ring)"
+            strokeWidth="1.6"
             strokeDasharray="3 6"
             className={isHovered ? "gauge-orbit-hover" : "gauge-orbit"}
           />
@@ -220,9 +220,9 @@ export function RadialHealthGauge({
             cx="108"
             cy="108"
             r="61"
-            stroke="var(--kaiju-hairline)"
-            strokeWidth="1"
-            opacity="0.75"
+            stroke="var(--kaiju-gauge-ring)"
+            strokeWidth="1.1"
+            opacity="0.7"
           />
         </svg>
 
@@ -245,7 +245,7 @@ export function RadialHealthGauge({
             cx="108"
             cy="108"
             r={radius}
-            stroke="var(--kaiju-hairline-soft)"
+            stroke="var(--kaiju-gauge-track)"
             strokeWidth="8.5"
           />
 
@@ -271,7 +271,7 @@ export function RadialHealthGauge({
               cx="108"
               cy="108"
               r={radius}
-              stroke="#FFFFFF"
+              stroke="var(--kaiju-gauge-sweep)"
               strokeWidth="2.5"
               strokeLinecap="round"
               strokeDasharray={`26 ${circumference}`}

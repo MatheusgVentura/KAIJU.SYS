@@ -34,6 +34,10 @@
   --kaiju-warn: #e5a024;
   --kaiju-danger: #e5484d;
   --kaiju-glow: rgba(56, 232, 255, 0.35);
+  --kaiju-gauge-ring: #2c3444;
+  --kaiju-gauge-track: #181d28;
+  --kaiju-gauge-sweep: #ffffff;
+  --kaiju-gauge-spot: rgba(56, 232, 255, 0.18);
   --kaiju-scroll-thumb: #1c2028;
   --kaiju-scroll-hover: #2c3342;
 }
@@ -52,7 +56,11 @@ html.light {
   --kaiju-blue: #009bb8;
   --kaiju-warn: #c47a00;
   --kaiju-danger: #d9383d;
-  --kaiju-glow: rgba(0, 155, 184, 0.25);
+  --kaiju-glow: rgba(0, 155, 184, 0.28);
+  --kaiju-gauge-ring: #9aa7b8;
+  --kaiju-gauge-track: #d9e1ec;
+  --kaiju-gauge-sweep: #38e8ff;
+  --kaiju-gauge-spot: rgba(0, 155, 184, 0.16);
   --kaiju-scroll-thumb: #d5dce6;
   --kaiju-scroll-hover: #b6c0cf;
 }
@@ -215,68 +223,59 @@ html.light .kaiju-logo-mark {
   .gauge-orbit-hover,
   .gauge-breathe,
   .gauge-arc-sweep,
-  .aurora-blob-1,
-  .aurora-blob-2,
-  .aurora-blob-3 {
+  .aurora-smoke-a,
+  .aurora-smoke-b {
     animation: none;
   }
 }
 
 /* =====================================================
-   Ambient Mesh / Aurora 100% CSS (assíncrono, GPU-only)
+   Fluido / Névoa Orgânica KAIJU (100% CSS + SVG leve)
    ===================================================== */
-@keyframes aurora-drift-1 {
+@keyframes kaiju-smoke-a {
   0% {
-    transform: translate3d(-12%, -8%, 0) scale(1);
+    transform: translate3d(-4%, -3%, 0) rotate(-4deg) scale(1.04);
   }
   50% {
-    transform: translate3d(10%, 6%, 0) scale(1.08);
+    transform: translate3d(4%, 3%, 0) rotate(5deg) scale(1.12);
   }
   100% {
-    transform: translate3d(-4%, 12%, 0) scale(0.96);
+    transform: translate3d(-2%, 5%, 0) rotate(-2deg) scale(1.06);
   }
 }
 
-@keyframes aurora-drift-2 {
+@keyframes kaiju-smoke-b {
   0% {
-    transform: translate3d(14%, 10%, 0) scale(1.04);
+    transform: translate3d(5%, 4%, 0) rotate(6deg) scale(1.08);
   }
   50% {
-    transform: translate3d(-10%, -6%, 0) scale(0.94);
+    transform: translate3d(-5%, -3%, 0) rotate(-6deg) scale(1.02);
   }
   100% {
-    transform: translate3d(8%, -12%, 0) scale(1.1);
+    transform: translate3d(3%, -5%, 0) rotate(3deg) scale(1.1);
   }
 }
 
-@keyframes aurora-drift-3 {
-  0% {
-    transform: translate3d(0%, 14%, 0) scale(0.95);
-  }
-  50% {
-    transform: translate3d(-12%, -4%, 0) scale(1.06);
-  }
-  100% {
-    transform: translate3d(12%, -8%, 0) scale(1);
-  }
-}
-
-.aurora-blob-1 {
-  animation: aurora-drift-1 18s ease-in-out infinite alternate;
+.aurora-smoke-a {
+  animation: kaiju-smoke-a 24s ease-in-out infinite alternate;
   will-change: transform;
 }
 
-.aurora-blob-2 {
-  animation: aurora-drift-2 24s ease-in-out infinite alternate;
+.aurora-smoke-b {
+  animation: kaiju-smoke-b 32s ease-in-out infinite alternate;
   will-change: transform;
 }
 
-.aurora-blob-3 {
-  animation: aurora-drift-3 30s ease-in-out infinite alternate;
-  will-change: transform;
+/* Adaptação elegante do fluido no modo claro */
+.aurora-dark-only {
+  opacity: 1;
 }
-
-/* No modo claro, mantém a névoa ainda mais sutil para não manchar a superfície branca */
-html.light .aurora-layer {
-  opacity: 0.65;
+.aurora-light-only {
+  opacity: 0;
+}
+html.light .aurora-dark-only {
+  opacity: 0;
+}
+html.light .aurora-light-only {
+  opacity: 1;
 }

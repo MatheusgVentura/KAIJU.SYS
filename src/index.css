@@ -28,10 +28,66 @@
     background-color: var(--color-canvas);
     color: var(--color-ink-primary);
     font-family: var(--font-sans);
+    overflow: hidden;
+  }
+
+  /* Scrollbar escura e discreta (elimina barra branca padrao do Windows) */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #1c2028 transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #1c2028;
+    border-radius: 999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: #2c3342;
   }
 }
 
 .tabular-metrics {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* Shimmer editorial sutil para estado "Pensando" da IA */
+@keyframes kaiju-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.thinking-shimmer {
+  background: linear-gradient(
+    90deg,
+    #8a93a2 0%,
+    #f2f4f8 40%,
+    #38e8ff 50%,
+    #f2f4f8 60%,
+    #8a93a2 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: kaiju-shimmer 2.4s linear infinite;
+}
+
+/* Brilho limpo ao elevar abas do topo */
+.nav-tab-glow {
+  text-shadow: 0 0 14px rgba(56, 232, 255, 0.35);
 }

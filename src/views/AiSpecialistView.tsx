@@ -306,7 +306,7 @@ export function AiSpecialistView({
             if (msg.role === "user") {
               return (
                 <div key={msg.id} className="flex flex-col items-end gap-1.5">
-                  <div className="max-w-[78%] rounded-[8px] border border-hairline bg-elevated/85 px-4 py-3 text-[13.5px] leading-relaxed text-ink-primary">
+                  <div className="max-w-[78%] rounded-[18px] border border-hairline bg-elevated/85 px-4.5 py-3 text-[13.5px] leading-relaxed text-ink-primary">
                     {msg.content}
                   </div>
                   <span className="tabular-metrics pr-1 text-[10px] text-ink-tertiary">
@@ -567,13 +567,13 @@ export function AiSpecialistView({
             ))}
           </div>
 
-          {/* Caixa de entrada limpa */}
+          {/* Caixa de entrada meio oval limpa */}
           <form
             onSubmit={handleSubmit}
-            className="rounded-[10px] border border-hairline bg-surface px-4 pt-3 pb-2.5 transition-colors focus-within:border-ink-tertiary"
+            className="rounded-[24px] border border-hairline bg-surface px-5 pt-3.5 pb-3 transition-colors focus-within:border-ink-tertiary"
           >
             <textarea
-              rows={2}
+              rows={1}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -581,13 +581,13 @@ export function AiSpecialistView({
               className="max-h-36 w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-ink-primary placeholder:text-ink-tertiary focus:outline-none"
             />
 
-            <div className="mt-1.5 flex items-center justify-between">
+            <div className="mt-2 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={handleRefreshSnapshot}
                   title="Atualizar snapshot do PC anexado à conversa"
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[4px] px-1.5 py-1 text-[11px] text-ink-secondary transition-colors hover:bg-elevated hover:text-ink-primary"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] text-ink-secondary transition-colors hover:bg-elevated hover:text-ink-primary"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span className="tabular-metrics">Snapshot {snapshotTime}</span>
@@ -604,7 +604,7 @@ export function AiSpecialistView({
                   type="button"
                   onClick={stopGeneration}
                   aria-label="Interromper resposta"
-                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-elevated text-ink-primary transition-colors hover:bg-hairline"
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-elevated text-ink-primary transition-colors hover:bg-hairline"
                 >
                   <Square className="h-3 w-3 fill-current" />
                 </button>
@@ -613,9 +613,9 @@ export function AiSpecialistView({
                   type="submit"
                   disabled={!input.trim()}
                   aria-label="Enviar mensagem"
-                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-kaiju-blue text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-elevated disabled:text-ink-tertiary"
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-kaiju-blue text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-elevated disabled:text-ink-tertiary"
                 >
-                  <ArrowUp className="h-3.5 w-3.5" strokeWidth={2.25} />
+                  <ArrowUp className="h-4 w-4" strokeWidth={2.25} />
                 </button>
               )}
             </div>

@@ -22,7 +22,7 @@ export function KaijuMouthPanel({
   children,
 }: KaijuMouthPanelProps) {
   return (
-    <aside className="relative flex w-[276px] shrink-0 flex-col overflow-hidden border-r border-hairline/75 bg-surface/40 select-none lg:w-[296px]">
+    <aside className="relative flex w-[320px] shrink-0 flex-col overflow-hidden border-r border-hairline/75 bg-surface/40 select-none lg:w-[360px] xl:w-[380px]">
       {/* Brilho ambiente sutil dentro da boca quando aberta */}
       <div
         aria-hidden="true"
@@ -52,15 +52,15 @@ export function KaijuMouthPanel({
             : "Abrir boca do Kaiju para ver conversas e pastas"
         }
         title={open ? "Clique para fechar o histórico" : "Clique para abrir conversas e pastas"}
-        className="group relative z-10 mx-auto flex cursor-pointer flex-col items-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-kaiju-blue"
+        className="group relative z-10 mx-auto flex cursor-pointer flex-col items-center focus:outline-none"
       >
         {/* Halo ciano atrás da cabeça em repouso/hover */}
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute -inset-4 rounded-full transition-opacity duration-500 ${
+          className={`pointer-events-none absolute -inset-6 rounded-full transition-opacity duration-500 ${
             open
               ? "opacity-45"
-              : "opacity-30 group-hover:opacity-75"
+              : "opacity-30 group-hover:opacity-75 group-focus-visible:opacity-90"
           }`}
           style={{
             background:
@@ -74,8 +74,8 @@ export function KaijuMouthPanel({
           aria-hidden="true"
           className={`relative overflow-visible transition-[width,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             open
-              ? "w-[116px] group-hover:-translate-y-0.5"
-              : "w-[172px] group-hover:-translate-y-1"
+              ? "w-[128px] group-hover:-translate-y-0.5"
+              : "w-[212px] group-hover:-translate-y-1"
           }`}
         >
           {/* Chifres principais externos — sombra grafite */}
@@ -244,8 +244,8 @@ export function KaijuMouthPanel({
         onClick={onToggle}
         aria-label={open ? "Fechar histórico" : "Abrir histórico"}
         title={open ? "Clique para fechar o histórico" : "Clique para abrir conversas e pastas"}
-        className={`group relative z-10 mx-auto flex cursor-pointer flex-col items-center transition-[margin] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-kaiju-blue ${
-          open ? "mt-0" : "-mt-[10px]"
+        className={`group relative z-10 mx-auto flex cursor-pointer flex-col items-center transition-[margin] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] focus:outline-none ${
+          open ? "mt-0" : "-mt-[12px]"
         }`}
       >
         <svg
@@ -254,8 +254,8 @@ export function KaijuMouthPanel({
           aria-hidden="true"
           className={`overflow-visible transition-[width,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             open
-              ? "w-[116px] group-hover:translate-y-0.5"
-              : "w-[172px] group-hover:translate-y-1.5"
+              ? "w-[128px] group-hover:translate-y-0.5"
+              : "w-[212px] group-hover:translate-y-1.5"
           }`}
         >
           {/* Laterais sombreadas da mandíbula */}

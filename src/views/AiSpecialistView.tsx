@@ -771,7 +771,7 @@ export function AiSpecialistView({
       <div className="relative flex flex-1 flex-col overflow-hidden">
         {/* Fluxo de conversa */}
         <div className="flex-1 overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-[820px] flex-col gap-7 px-10 pt-10 pb-10">
+          <div className="mx-auto flex w-full max-w-[860px] flex-col gap-7 px-10 pt-10 pb-10">
             {messages.length === 0 ? (
               <div className="flex flex-col items-start gap-4 pt-10">
                 <div className="flex items-center gap-3">
@@ -1013,7 +1013,7 @@ export function AiSpecialistView({
 
         {/* Composer oval limpo */}
         <div className="shrink-0 bg-canvas px-10 pt-2 pb-5">
-          <div className="mx-auto w-full max-w-[820px] space-y-2.5">
+          <div className="mx-auto w-full max-w-[860px] space-y-2.5">
             <div className="flex flex-wrap items-center gap-3 px-1">
               <span className="tabular-metrics text-[9px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
                 Atalhos:

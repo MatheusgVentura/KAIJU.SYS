@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   AlertCircle,
@@ -7,12 +14,20 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Folder,
+  FolderPlus,
   Loader2,
+  MessageSquare,
+  PanelLeft,
+  Pencil,
   Plus,
   Sparkles,
   Square,
+  Trash2,
+  X,
 } from "lucide-react";
 import type { AiProviderConfig } from "../types/system";
+import { formatRelativeTime } from "../utils/relativeTime";
 
 interface AiChatResponse {
   reply: string;
@@ -30,12 +45,25 @@ interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  createdAt: number;
   thinkingSeconds?: number;
   thinkingSteps?: ThinkingStep[];
   isThinking?: boolean;
   isStreaming?: boolean;
   isError?: boolean;
-  timestamp: string;
+}
+
+interface ChatThread {
+  id: string;
+  title: string;
+  folderId: string | null;
+  updatedAt: number;
+  messages: ChatMessage[];
+}
+
+interface ChatFolder {
+  id: string;
+  name: string;
 }
 
 interface AiSpecialistViewProps {
@@ -46,12 +74,51 @@ interface AiSpecialistViewProps {
   onGoToSettings: () => void;
 }
 
+const THREADS_KEY = "kaiju-chat-threads-v1";
+const FOLDERS_KEY = "kaiju-chat-folders-v1";
+
 const QUICK_PROMPTS = [
   "Analise meu PC agora",
   "Preparar para jogos",
   "Checar temperaturas",
   "O que está consumindo mais RAM?",
 ];
+
+function loadThreads(): ChatThread[] {
+  try {
+    const raw = window.localStorage.getItem(THREADS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as ChatThread[];
+    return Array.isArray(parsed)
+      ? parsed.map((t) => ({
+          ...t,
+          messages: t.messages.map((m) => ({
+            ...m,
+            isThinking: false,
+            isStreaming: false,
+          })),
+        }))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadFolders(): ChatFolder[] {
+  try {
+    const raw = window.localStorage.getItem(FOLDERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as ChatFolder[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function deriveTitle(text: string): string {
+  const clean = text.trim().replace(/\s+/g, " ");
+  return clean.length > 36 ? `${clean.slice(0, 36)}…` : clean;
+}
 
 export function AiSpecialistView({
   initialPrompt,
@@ -60,10 +127,23 @@ export function AiSpecialistView({
   autoSnapshot,
   onGoToSettings,
 }: AiSpecialistViewProps) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [threads, setThreads] = useState<ChatThread[]>(loadThreads);
+  const [folders, setFolders] = useState<ChatFolder[]>(loadFolders);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(
+    () => loadThreads()[0]?.id ?? null,
+  );
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
+  const [movingThreadId, setMovingThreadId] = useState<string | null>(null);
+
   const [input, setInput] = useState("");
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingDraft, setEditingDraft] = useState("");
   const [expandedThinking, setExpandedThinking] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [snapshotTime, setSnapshotTime] = useState(() =>
     new Date().toLocaleTimeString("pt-BR", {
       hour: "2-digit",
@@ -75,6 +155,35 @@ export function AiSpecialistView({
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const timersRef = useRef<number[]>([]);
   const cancelledRef = useRef(false);
+
+  const activeThread = useMemo(
+    () => threads.find((t) => t.id === activeThreadId) ?? null,
+    [threads, activeThreadId],
+  );
+  const messages = activeThread?.messages ?? [];
+
+  // Persistência local de conversas e pastas
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
+    } catch {
+      /* ignore quota */
+    }
+  }, [threads]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(FOLDERS_KEY, JSON.stringify(folders));
+    } catch {
+      /* ignore quota */
+    }
+  }, [folders]);
+
+  // Atualiza tempo relativo ("agora", "há 3m", "há 1h") a cada 30s
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   function clearAllTimers() {
     for (const id of timersRef.current) {
@@ -90,9 +199,8 @@ export function AiSpecialistView({
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages]);
+  }, [messages.length, activeThreadId]);
 
-  // Se veio de um atalho na tela Saúde do PC, preenche ou envia automaticamente
   useEffect(() => {
     if (initialPrompt && !isBusy) {
       const promptToRun = initialPrompt;
@@ -106,11 +214,79 @@ export function AiSpecialistView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialPrompt]);
 
+  function updateThreadMessages(
+    threadId: string,
+    updater: (prev: ChatMessage[]) => ChatMessage[],
+  ) {
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? { ...t, updatedAt: Date.now(), messages: updater(t.messages) }
+          : t,
+      ),
+    );
+  }
+
+  function handleNewChat(folderId: string | null = null) {
+    if (isBusy) return;
+    if (folderId === null) {
+      setActiveThreadId(null);
+      setEditingMsgId(null);
+      return;
+    }
+    const id = `chat-${Date.now()}`;
+    const fresh: ChatThread = {
+      id,
+      title: "Nova conversa",
+      folderId,
+      updatedAt: Date.now(),
+      messages: [],
+    };
+    setThreads((prev) => [fresh, ...prev]);
+    setActiveThreadId(id);
+    setEditingMsgId(null);
+  }
+
+  function handleDeleteThread(threadId: string) {
+    setThreads((prev) => {
+      const next = prev.filter((t) => t.id !== threadId);
+      if (activeThreadId === threadId) {
+        setActiveThreadId(next[0]?.id ?? null);
+      }
+      return next;
+    });
+  }
+
+  function handleCreateFolder(e: FormEvent) {
+    e.preventDefault();
+    const name = newFolderName.trim();
+    if (!name) return;
+    const folder: ChatFolder = { id: `folder-${Date.now()}`, name };
+    setFolders((prev) => [...prev, folder]);
+    setNewFolderName("");
+    setCreatingFolder(false);
+  }
+
+  function handleDeleteFolder(folderId: string) {
+    setFolders((prev) => prev.filter((f) => f.id !== folderId));
+    setThreads((prev) =>
+      prev.map((t) => (t.folderId === folderId ? { ...t, folderId: null } : t)),
+    );
+  }
+
+  function handleMoveThread(threadId: string, folderId: string | null) {
+    setThreads((prev) =>
+      prev.map((t) => (t.id === threadId ? { ...t, folderId } : t)),
+    );
+    setMovingThreadId(null);
+  }
+
   function stopGeneration() {
     cancelledRef.current = true;
     clearAllTimers();
     setIsBusy(false);
-    setMessages((prev) =>
+    if (!activeThreadId) return;
+    updateThreadMessages(activeThreadId, (prev) =>
       prev.map((m) =>
         m.isThinking || m.isStreaming
           ? {
@@ -124,24 +300,33 @@ export function AiSpecialistView({
     );
   }
 
-  async function sendPrompt(text: string) {
+  async function sendPrompt(
+    text: string,
+    overrideBaseMessages?: ChatMessage[],
+    overrideThreadId?: string,
+  ) {
     const trimmed = text.trim();
     if (!trimmed || isBusy) return;
 
     cancelledRef.current = false;
-    const now = new Date().toLocaleTimeString("pt-BR", {
+    const now = Date.now();
+    setNowMs(now);
+    const clockText = new Date(now).toLocaleTimeString("pt-BR", {
       hour: "2-digit",
       minute: "2-digit",
     });
 
+    let targetThreadId = overrideThreadId ?? activeThreadId;
+    const baseMsgs = overrideBaseMessages ?? messages;
+
     const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
+      id: `user-${now}`,
       role: "user",
       content: trimmed,
-      timestamp: now,
+      createdAt: now,
     };
 
-    const aiId = `ai-${Date.now() + 1}`;
+    const aiId = `ai-${now + 1}`;
     const initialSteps: ThinkingStep[] = [
       {
         label: autoSnapshot
@@ -160,32 +345,62 @@ export function AiSpecialistView({
       id: aiId,
       role: "assistant",
       content: "",
+      createdAt: now + 1,
       thinkingSeconds: 1,
       isThinking: true,
       isStreaming: false,
       thinkingSteps: initialSteps,
-      timestamp: now,
     };
 
+    if (!targetThreadId) {
+      targetThreadId = `chat-${now}`;
+      const newThread: ChatThread = {
+        id: targetThreadId,
+        title: deriveTitle(trimmed),
+        folderId: null,
+        updatedAt: now,
+        messages: [userMsg, aiPlaceholder],
+      };
+      setThreads((prev) => [newThread, ...prev]);
+      setActiveThreadId(targetThreadId);
+    } else {
+      const capturedId = targetThreadId;
+      setThreads((prev) =>
+        prev.map((t) => {
+          if (t.id !== capturedId) return t;
+          const nextTitle =
+            baseMsgs.length === 0 || t.title === "Nova conversa"
+              ? deriveTitle(trimmed)
+              : t.title;
+          return {
+            ...t,
+            title: nextTitle,
+            updatedAt: now,
+            messages: [...baseMsgs, userMsg, aiPlaceholder],
+          };
+        }),
+      );
+    }
+
     const historyPayload = [
-      ...messages
+      ...baseMsgs
         .filter((m) => !m.isError && m.content.trim().length > 0)
         .slice(-10)
         .map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: trimmed },
     ];
 
-    setMessages((prev) => [...prev, userMsg, aiPlaceholder]);
     setInput("");
+    setEditingMsgId(null);
     setIsBusy(true);
-    setSnapshotTime(now);
+    setSnapshotTime(clockText);
 
     const startedAt = performance.now();
+    const currentId = targetThreadId;
 
-    // Atualiza cronômetro e avança o passo 1 enquanto aguarda a API real
     const tickId = window.setInterval(() => {
       const secs = Math.max(1, Math.round((performance.now() - startedAt) / 1000));
-      setMessages((prev) =>
+      updateThreadMessages(currentId, (prev) =>
         prev.map((m) => {
           if (m.id !== aiId || !m.isThinking) return m;
           const nextSteps = (m.thinkingSteps ?? []).map((s, idx) =>
@@ -215,7 +430,7 @@ export function AiSpecialistView({
       const words = response.reply.split(" ");
       let cursor = 0;
 
-      setMessages((prev) =>
+      updateThreadMessages(currentId, (prev) =>
         prev.map((m) =>
           m.id === aiId
             ? {
@@ -232,7 +447,6 @@ export function AiSpecialistView({
         ),
       );
 
-      // Streaming visual suave palavra por palavra
       const streamId = window.setInterval(() => {
         if (cancelledRef.current) {
           window.clearInterval(streamId);
@@ -242,14 +456,10 @@ export function AiSpecialistView({
         const partial = words.slice(0, cursor).join(" ");
         const finished = cursor >= words.length;
 
-        setMessages((prev) =>
+        updateThreadMessages(currentId, (prev) =>
           prev.map((m) =>
             m.id === aiId
-              ? {
-                  ...m,
-                  content: partial,
-                  isStreaming: !finished,
-                }
+              ? { ...m, content: partial, isStreaming: !finished }
               : m,
           ),
         );
@@ -264,7 +474,7 @@ export function AiSpecialistView({
       window.clearInterval(tickId);
       if (cancelledRef.current) return;
       const errMsg = err instanceof Error ? err.message : String(err);
-      setMessages((prev) =>
+      updateThreadMessages(currentId, (prev) =>
         prev.map((m) =>
           m.id === aiId
             ? {
@@ -279,6 +489,15 @@ export function AiSpecialistView({
       );
       setIsBusy(false);
     }
+  }
+
+  function handleSaveEdit(msgId: string) {
+    const trimmed = editingDraft.trim();
+    if (!trimmed || !activeThreadId || isBusy) return;
+    const idx = messages.findIndex((m) => m.id === msgId);
+    if (idx === -1) return;
+    const priorMessages = messages.slice(0, idx);
+    void sendPrompt(trimmed, priorMessages, activeThreadId);
   }
 
   function handleSubmit(e: FormEvent) {
@@ -299,299 +518,582 @@ export function AiSpecialistView({
     window.setTimeout(() => setCopiedId(null), 1500);
   }
 
-  function handleRefreshSnapshot() {
-    const now = new Date().toLocaleTimeString("pt-BR", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    setSnapshotTime(now);
+  const isConfigured = activeProvider.connected || activeProvider.id === "custom";
+  const looseThreads = threads.filter((t) => t.folderId === null);
+
+  function renderThreadItem(thread: ChatThread) {
+    const isActive = thread.id === activeThreadId;
+    const isMoving = movingThreadId === thread.id;
+
+    return (
+      <div key={thread.id} className="space-y-1">
+        <div
+          className={`group flex items-center justify-between gap-1 rounded-[6px] px-2.5 py-2 transition-colors ${
+            isActive
+              ? "bg-elevated text-ink-primary"
+              : "text-ink-secondary hover:bg-elevated/60 hover:text-ink-primary"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setActiveThreadId(thread.id);
+              setEditingMsgId(null);
+            }}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+          >
+            <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-65" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-medium">{thread.title}</p>
+              <span className="tabular-metrics text-[10px] text-ink-tertiary">
+                {formatRelativeTime(thread.updatedAt, nowMs)}
+              </span>
+            </div>
+          </button>
+
+          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+            {folders.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setMovingThreadId(isMoving ? null : thread.id)}
+                title="Mover para pasta"
+                className="cursor-pointer rounded p-1 text-ink-tertiary hover:bg-surface hover:text-ink-primary"
+              >
+                <Folder className="h-3 w-3" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleDeleteThread(thread.id)}
+              title="Excluir conversa"
+              className="cursor-pointer rounded p-1 text-ink-tertiary hover:bg-surface hover:text-signal-danger"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+
+        {isMoving && (
+          <div className="ml-3 space-y-0.5 rounded-[6px] border border-hairline bg-canvas p-1.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => handleMoveThread(thread.id, null)}
+              className="block w-full cursor-pointer rounded px-2 py-1 text-left text-ink-secondary hover:bg-elevated hover:text-ink-primary"
+            >
+              Sem pasta
+            </button>
+            {folders.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => handleMoveThread(thread.id, f.id)}
+                className="block w-full cursor-pointer truncate rounded px-2 py-1 text-left text-ink-secondary hover:bg-elevated hover:text-ink-primary"
+              >
+                {f.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   }
 
-  const isConfigured = activeProvider.connected || activeProvider.id === "custom";
-
   return (
-    <div className="flex flex-1 flex-col overflow-hidden bg-canvas">
-      {/* Fluxo de conversa limpo estilo Antigravity */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-[820px] flex-col gap-7 px-8 pt-8 pb-10">
-          {messages.length === 0 ? (
-            <div className="flex flex-col items-start gap-4 pt-12">
-              <div className="flex items-center gap-3">
-                <img
-                  src="/kaiju-logo.png"
-                  alt="KAIJU.SYS"
-                  className="kaiju-logo-mark h-8 w-8 object-contain"
-                />
-                <span className="tabular-metrics text-[10px] font-bold tracking-[0.16em] text-kaiju-blue uppercase">
-                  Especialista IA • BYOK
+    <div className="flex flex-1 overflow-hidden bg-canvas">
+      {/* Painel retrátil de Histórico e Pastas */}
+      {sidebarOpen && (
+        <aside className="flex w-[256px] shrink-0 flex-col border-r border-hairline bg-surface">
+          <div className="flex items-center gap-2 border-b border-hairline px-3 py-3">
+            <button
+              type="button"
+              onClick={() => handleNewChat(null)}
+              className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] border border-hairline bg-canvas px-2.5 py-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Nova conversa
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreatingFolder((v) => !v)}
+              title="Criar pasta (ex: Fortnite Otimização)"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[6px] border border-hairline bg-canvas text-ink-secondary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue"
+            >
+              <FolderPlus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* Input rápido para nova pasta */}
+          {creatingFolder && (
+            <form
+              onSubmit={handleCreateFolder}
+              className="flex items-center gap-1.5 border-b border-hairline px-3 py-2.5"
+            >
+              <input
+                type="text"
+                autoFocus
+                value={newFolderName}
+                onChange={(e) => setNewFolderName(e.target.value)}
+                placeholder="Ex: Fortnite Otimização"
+                className="min-w-0 flex-1 rounded-[4px] border border-hairline bg-canvas px-2 py-1 text-xs text-ink-primary placeholder:text-ink-tertiary focus:border-kaiju-blue focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="cursor-pointer rounded-[4px] bg-kaiju-blue px-2 py-1 text-[11px] font-semibold text-canvas"
+              >
+                OK
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreatingFolder(false)}
+                className="cursor-pointer p-1 text-ink-tertiary hover:text-ink-primary"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </form>
+          )}
+
+          {/* Lista de Pastas e Conversas */}
+          <div className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
+            {folders.length > 0 && (
+              <div className="space-y-1">
+                <span className="tabular-metrics px-2 text-[9px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
+                  Pastas
                 </span>
-              </div>
-              <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
-                Como posso ajudar com o seu PC hoje?
-              </h1>
-              <p className="max-w-[580px] text-[13.5px] leading-relaxed text-ink-secondary">
-                {isConfigured
-                  ? `Conectado a ${activeProvider.name} (${activeProvider.defaultModel}). Toda pergunta envia automaticamente o snapshot real do seu processador, placa de vídeo, RAM, disco e processos.`
-                  : "Conecte sua própria chave de API (Google Gemini, OpenAI, Claude, Grok ou Ollama local) em Configurações para começar a analisar seu PC em tempo real."}
-              </p>
+                {folders.map((folder) => {
+                  const folderThreads = threads.filter(
+                    (t) => t.folderId === folder.id,
+                  );
+                  const isCollapsed = Boolean(collapsedFolders[folder.id]);
 
-              {!isConfigured && (
-                <button
-                  type="button"
-                  onClick={onGoToSettings}
-                  className="mt-1 cursor-pointer rounded-[6px] bg-ink-primary px-4 py-2 text-xs font-semibold text-canvas transition-opacity hover:opacity-90"
-                >
-                  Configurar chave de API →
-                </button>
-              )}
-            </div>
-          ) : (
-            messages.map((msg) => {
-              if (msg.role === "user") {
-                return (
-                  <div key={msg.id} className="flex flex-col items-end gap-1.5">
-                    <div className="max-w-[78%] rounded-[18px] border border-hairline bg-elevated/85 px-4.5 py-3 text-[13.5px] leading-relaxed text-ink-primary">
-                      {msg.content}
-                    </div>
-                    <span className="tabular-metrics pr-1 text-[10px] text-ink-tertiary">
-                      {msg.timestamp}
-                    </span>
-                  </div>
-                );
-              }
-
-              const isExpanded = Boolean(expandedThinking[msg.id]);
-
-              return (
-                <div key={msg.id} className="flex flex-col gap-3.5">
-                  {/* Bloco de Pensamento estilo Antigravity */}
-                  {msg.isThinking ? (
-                    <div className="space-y-3">
-                      <div className="rounded-[6px] border border-hairline bg-surface/80 px-4 py-3">
-                        <div className="space-y-2">
-                          {(msg.thinkingSteps ?? []).map((step, i) => {
-                            const isCurrent =
-                              !step.done &&
-                              (i === 0 || msg.thinkingSteps?.[i - 1]?.done);
-                            return (
-                              <div
-                                key={step.label}
-                                className="flex items-center gap-2.5 text-xs"
-                              >
-                                {step.done ? (
-                                  <Check className="h-3.5 w-3.5 shrink-0 text-kaiju-blue" />
-                                ) : isCurrent ? (
-                                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-kaiju-blue" />
-                                ) : (
-                                  <span className="ml-0.5 h-2.5 w-2.5 shrink-0 rounded-full border border-hairline" />
-                                )}
-                                <span
-                                  className={
-                                    step.done
-                                      ? "text-ink-secondary"
-                                      : isCurrent
-                                        ? "text-ink-primary"
-                                        : "text-ink-tertiary"
-                                  }
-                                >
-                                  {step.label}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="thinking-shimmer font-medium">
-                          Analisando seu PC
-                        </span>
-                        <span className="tabular-metrics text-[11px] text-ink-tertiary">
-                          {msg.thinkingSeconds}s
-                        </span>
-                      </div>
-                    </div>
-                  ) : (
-                    !msg.isError &&
-                    msg.thinkingSteps &&
-                    msg.thinkingSteps.length > 0 && (
-                      <div className="space-y-2">
+                  return (
+                    <div key={folder.id} className="space-y-0.5">
+                      <div className="group flex items-center justify-between rounded-[6px] px-2 py-1.5 text-xs text-ink-secondary hover:bg-elevated/60 hover:text-ink-primary">
                         <button
                           type="button"
                           onClick={() =>
-                            setExpandedThinking((prev) => ({
+                            setCollapsedFolders((prev) => ({
                               ...prev,
-                              [msg.id]: !prev[msg.id],
+                              [folder.id]: !prev[folder.id],
                             }))
                           }
-                          className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-ink-tertiary transition-colors hover:text-ink-secondary"
+                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
                         >
-                          {isExpanded ? (
-                            <ChevronDown className="h-3.5 w-3.5" />
+                          {isCollapsed ? (
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0" />
                           ) : (
-                            <ChevronRight className="h-3.5 w-3.5" />
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0" />
                           )}
-                          <span>Analisou por {msg.thinkingSeconds ?? 1}s</span>
+                          <Folder className="h-3.5 w-3.5 shrink-0 text-kaiju-blue/80" />
+                          <span className="truncate font-medium">
+                            {folder.name}
+                          </span>
+                          <span className="tabular-metrics text-[10px] text-ink-tertiary">
+                            {folderThreads.length}
+                          </span>
                         </button>
 
-                        {isExpanded && (
-                          <div className="ml-1 space-y-1.5 border-l border-hairline pl-3.5">
-                            {msg.thinkingSteps.map((step) => (
-                              <div
-                                key={step.label}
-                                className="flex items-center gap-2 text-[11px] text-ink-tertiary"
-                              >
-                                <Check className="h-3 w-3 text-kaiju-blue/80" />
-                                <span>{step.label}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
+                        <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                          <button
+                            type="button"
+                            onClick={() => handleNewChat(folder.id)}
+                            title="Nova conversa nesta pasta"
+                            className="cursor-pointer rounded p-1 text-ink-tertiary hover:text-kaiju-blue"
+                          >
+                            <Plus className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteFolder(folder.id)}
+                            title="Excluir pasta"
+                            className="cursor-pointer rounded p-1 text-ink-tertiary hover:text-signal-danger"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
                       </div>
-                    )
-                  )}
 
-                  {/* Erro amigável com atalho direto para Configurações */}
-                  {msg.isError ? (
-                    <div className="space-y-3 rounded-[8px] border border-signal-danger/40 bg-surface px-4 py-3.5">
-                      <div className="flex items-start gap-2.5 text-[13px] text-ink-primary">
-                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-signal-danger" />
-                        <p className="leading-relaxed">{msg.content}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={onGoToSettings}
-                        className="cursor-pointer text-xs font-medium text-kaiju-blue hover:underline"
-                      >
-                        Abrir Configurações de IA →
-                      </button>
+                      {!isCollapsed && (
+                        <div className="ml-3 space-y-0.5 border-l border-hairline pl-2">
+                          {folderThreads.length === 0 ? (
+                            <p className="px-2 py-1 text-[11px] text-ink-tertiary">
+                              Pasta vazia
+                            </p>
+                          ) : (
+                            folderThreads.map(renderThreadItem)
+                          )}
+                        </div>
+                      )}
                     </div>
-                  ) : (
-                    msg.content && (
-                      <div className="text-[14px] leading-[1.68] whitespace-pre-line text-ink-primary/95">
-                        {msg.content}
-                        {msg.isStreaming && (
-                          <span className="ml-1 inline-block h-3.5 w-[2px] animate-pulse bg-kaiju-blue align-middle" />
-                        )}
-                      </div>
-                    )
-                  )}
-
-                  {/* Ações discretas abaixo da resposta finalizada */}
-                  {!msg.isThinking && !msg.isStreaming && !msg.isError && msg.content && (
-                    <div className="flex items-center gap-3 pt-0.5 text-ink-tertiary">
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(msg.id, msg.content)}
-                        title="Copiar resposta"
-                        className="inline-flex cursor-pointer items-center gap-1 text-[11px] transition-colors hover:text-ink-primary"
-                      >
-                        {copiedId === msg.id ? (
-                          <Check className="h-3.5 w-3.5 text-kaiju-blue" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                      <span className="tabular-metrics text-[10px]">
-                        {msg.timestamp}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
-          <div ref={scrollEndRef} />
-        </div>
-      </div>
-
-      {/* Composer oval limpo estilo Antigravity */}
-      <div className="shrink-0 bg-canvas px-8 pt-2 pb-5">
-        <div className="mx-auto w-full max-w-[820px] space-y-2.5">
-          <div className="flex flex-wrap items-center gap-3 px-1">
-            <span className="tabular-metrics text-[9px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
-              Atalhos:
-            </span>
-            {QUICK_PROMPTS.map((prompt, idx) => (
-              <div key={prompt} className="flex items-center gap-3">
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => void sendPrompt(prompt)}
-                  className="cursor-pointer text-[11.5px] text-ink-secondary transition-colors hover:text-ink-primary disabled:opacity-40"
-                >
-                  {prompt}
-                </button>
-                {idx < QUICK_PROMPTS.length - 1 && (
-                  <span className="text-[10px] text-hairline" aria-hidden="true">
-                    /
-                  </span>
-                )}
+                  );
+                })}
               </div>
-            ))}
-          </div>
+            )}
 
-          <form
-            onSubmit={handleSubmit}
-            className="rounded-[24px] border border-hairline bg-surface px-5 pt-3.5 pb-3 transition-colors focus-within:border-ink-tertiary"
-          >
-            <textarea
-              rows={1}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Pergunte qualquer coisa sobre seu PC..."
-              className="max-h-36 w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-ink-primary placeholder:text-ink-tertiary focus:outline-none"
-            />
-
-            <div className="mt-2 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleRefreshSnapshot}
-                  title="Snapshot real do seu PC anexado à conversa"
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] text-ink-secondary transition-colors hover:bg-elevated hover:text-ink-primary"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span className="tabular-metrics">
-                    {autoSnapshot ? `Snapshot ${snapshotTime}` : "Snapshot desligado"}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onGoToSettings}
-                  title="Trocar provedor ou modelo em Configurações"
-                  className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-ink-secondary transition-colors hover:text-ink-primary"
-                >
-                  <Sparkles className="h-3 w-3 text-kaiju-blue" />
-                  <span className="tabular-metrics">
-                    {activeProvider.defaultModel}
-                  </span>
-                </button>
-              </div>
-
-              {isBusy ? (
-                <button
-                  type="button"
-                  onClick={stopGeneration}
-                  aria-label="Interromper resposta"
-                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-elevated text-ink-primary transition-colors hover:bg-hairline"
-                >
-                  <Square className="h-3 w-3 fill-current" />
-                </button>
+            <div className="space-y-1">
+              <span className="tabular-metrics px-2 text-[9px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
+                Recentes
+              </span>
+              {looseThreads.length === 0 ? (
+                <p className="px-2 py-2 text-[11px] text-ink-tertiary">
+                  Suas conversas aparecerão aqui.
+                </p>
               ) : (
-                <button
-                  type="submit"
-                  disabled={!input.trim()}
-                  aria-label="Enviar mensagem"
-                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-kaiju-blue text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-elevated disabled:text-ink-tertiary"
-                >
-                  <ArrowUp className="h-4 w-4" strokeWidth={2.25} />
-                </button>
+                looseThreads.map(renderThreadItem)
               )}
             </div>
-          </form>
+          </div>
+        </aside>
+      )}
+
+      {/* Área principal da conversa */}
+      <div className="relative flex flex-1 flex-col overflow-hidden">
+        {/* Botão discreto para recolher/abrir histórico */}
+        <button
+          type="button"
+          onClick={() => setSidebarOpen((v) => !v)}
+          title={sidebarOpen ? "Recolher histórico" : "Abrir histórico e pastas"}
+          className="absolute top-3.5 left-4 z-20 flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] text-ink-tertiary transition-colors hover:bg-elevated hover:text-ink-primary"
+        >
+          <PanelLeft className="h-4 w-4" />
+        </button>
+
+        {/* Fluxo de conversa */}
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto flex w-full max-w-[820px] flex-col gap-7 px-10 pt-10 pb-10">
+            {messages.length === 0 ? (
+              <div className="flex flex-col items-start gap-4 pt-10">
+                <div className="flex items-center gap-3">
+                  <img
+                    src="/kaiju-logo.png"
+                    alt="KAIJU.SYS"
+                    className="kaiju-logo-mark h-8 w-8 object-contain"
+                  />
+                  <span className="tabular-metrics text-[10px] font-bold tracking-[0.16em] text-kaiju-blue uppercase">
+                    Especialista IA • BYOK
+                  </span>
+                </div>
+                <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
+                  Como posso ajudar com o seu PC hoje?
+                </h1>
+                <p className="max-w-[580px] text-[13.5px] leading-relaxed text-ink-secondary">
+                  {isConfigured
+                    ? `Conectado a ${activeProvider.name} (${activeProvider.defaultModel}). Toda pergunta envia automaticamente o snapshot real do seu processador, placa de vídeo, RAM, disco e processos.`
+                    : "Conecte sua própria chave de API (Google Gemini, OpenAI, Claude, Grok ou Ollama local) em Configurações para começar a analisar seu PC em tempo real."}
+                </p>
+
+                {!isConfigured && (
+                  <button
+                    type="button"
+                    onClick={onGoToSettings}
+                    className="mt-1 cursor-pointer rounded-[6px] bg-ink-primary px-4 py-2 text-xs font-semibold text-canvas transition-opacity hover:opacity-90"
+                  >
+                    Configurar chave de API →
+                  </button>
+                )}
+              </div>
+            ) : (
+              messages.map((msg) => {
+                if (msg.role === "user") {
+                  const isEditing = editingMsgId === msg.id;
+
+                  return (
+                    <div
+                      key={msg.id}
+                      className="group flex flex-col items-end gap-1.5"
+                    >
+                      {isEditing ? (
+                        <div className="w-full max-w-[78%] space-y-2.5 rounded-[16px] border border-kaiju-blue/60 bg-surface p-3.5">
+                          <textarea
+                            rows={2}
+                            autoFocus
+                            value={editingDraft}
+                            onChange={(e) => setEditingDraft(e.target.value)}
+                            className="w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-ink-primary focus:outline-none"
+                          />
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingMsgId(null)}
+                              className="cursor-pointer rounded-[5px] border border-hairline px-3 py-1 text-xs text-ink-secondary hover:text-ink-primary"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEdit(msg.id)}
+                              className="cursor-pointer rounded-[5px] bg-kaiju-blue px-3.5 py-1 text-xs font-semibold text-canvas hover:opacity-90"
+                            >
+                              Salvar e reenviar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="max-w-[78%] rounded-[18px] border border-hairline bg-elevated/85 px-4.5 py-3 text-[13.5px] leading-relaxed text-ink-primary">
+                            {msg.content}
+                          </div>
+                          <div className="flex items-center gap-2.5 pr-1">
+                            {!isBusy && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingMsgId(msg.id);
+                                  setEditingDraft(msg.content);
+                                }}
+                                title="Editar mensagem e reenviar"
+                                className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100 hover:text-ink-primary"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                Editar
+                              </button>
+                            )}
+                            <span className="tabular-metrics text-[10px] text-ink-tertiary">
+                              {formatRelativeTime(msg.createdAt, nowMs)}
+                            </span>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                }
+
+                const isExpanded = Boolean(expandedThinking[msg.id]);
+
+                return (
+                  <div key={msg.id} className="flex flex-col gap-3.5">
+                    {msg.isThinking ? (
+                      <div className="space-y-3">
+                        <div className="rounded-[6px] border border-hairline bg-surface/80 px-4 py-3">
+                          <div className="space-y-2">
+                            {(msg.thinkingSteps ?? []).map((step, i) => {
+                              const isCurrent =
+                                !step.done &&
+                                (i === 0 || msg.thinkingSteps?.[i - 1]?.done);
+                              return (
+                                <div
+                                  key={step.label}
+                                  className="flex items-center gap-2.5 text-xs"
+                                >
+                                  {step.done ? (
+                                    <Check className="h-3.5 w-3.5 shrink-0 text-kaiju-blue" />
+                                  ) : isCurrent ? (
+                                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-kaiju-blue" />
+                                  ) : (
+                                    <span className="ml-0.5 h-2.5 w-2.5 shrink-0 rounded-full border border-hairline" />
+                                  )}
+                                  <span
+                                    className={
+                                      step.done
+                                        ? "text-ink-secondary"
+                                        : isCurrent
+                                          ? "text-ink-primary"
+                                          : "text-ink-tertiary"
+                                    }
+                                  >
+                                    {step.label}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="thinking-shimmer font-medium">
+                            Analisando seu PC
+                          </span>
+                          <span className="tabular-metrics text-[11px] text-ink-tertiary">
+                            {msg.thinkingSeconds}s
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      !msg.isError &&
+                      msg.thinkingSteps &&
+                      msg.thinkingSteps.length > 0 && (
+                        <div className="space-y-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedThinking((prev) => ({
+                                ...prev,
+                                [msg.id]: !prev[msg.id],
+                              }))
+                            }
+                            className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-ink-tertiary transition-colors hover:text-ink-secondary"
+                          >
+                            {isExpanded ? (
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            )}
+                            <span>Analisou por {msg.thinkingSeconds ?? 1}s</span>
+                          </button>
+
+                          {isExpanded && (
+                            <div className="ml-1 space-y-1.5 border-l border-hairline pl-3.5">
+                              {msg.thinkingSteps.map((step) => (
+                                <div
+                                  key={step.label}
+                                  className="flex items-center gap-2 text-[11px] text-ink-tertiary"
+                                >
+                                  <Check className="h-3 w-3 text-kaiju-blue/80" />
+                                  <span>{step.label}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    )}
+
+                    {msg.isError ? (
+                      <div className="space-y-3 rounded-[8px] border border-signal-danger/40 bg-surface px-4 py-3.5">
+                        <div className="flex items-start gap-2.5 text-[13px] text-ink-primary">
+                          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-signal-danger" />
+                          <p className="leading-relaxed">{msg.content}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onGoToSettings}
+                          className="cursor-pointer text-xs font-medium text-kaiju-blue hover:underline"
+                        >
+                          Abrir Configurações de IA →
+                        </button>
+                      </div>
+                    ) : (
+                      msg.content && (
+                        <div className="text-[14px] leading-[1.68] whitespace-pre-line text-ink-primary/95">
+                          {msg.content}
+                          {msg.isStreaming && (
+                            <span className="ml-1 inline-block h-3.5 w-[2px] animate-pulse bg-kaiju-blue align-middle" />
+                          )}
+                        </div>
+                      )
+                    )}
+
+                    {!msg.isThinking && !msg.isStreaming && !msg.isError && msg.content && (
+                      <div className="flex items-center gap-3 pt-0.5 text-ink-tertiary">
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(msg.id, msg.content)}
+                          title="Copiar resposta"
+                          className="inline-flex cursor-pointer items-center gap-1 text-[11px] transition-colors hover:text-ink-primary"
+                        >
+                          {copiedId === msg.id ? (
+                            <Check className="h-3.5 w-3.5 text-kaiju-blue" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                        <span className="tabular-metrics text-[10px]">
+                          {formatRelativeTime(msg.createdAt, nowMs)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+            <div ref={scrollEndRef} />
+          </div>
+        </div>
+
+        {/* Composer oval limpo */}
+        <div className="shrink-0 bg-canvas px-10 pt-2 pb-5">
+          <div className="mx-auto w-full max-w-[820px] space-y-2.5">
+            <div className="flex flex-wrap items-center gap-3 px-1">
+              <span className="tabular-metrics text-[9px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
+                Atalhos:
+              </span>
+              {QUICK_PROMPTS.map((prompt, idx) => (
+                <div key={prompt} className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void sendPrompt(prompt)}
+                    className="cursor-pointer text-[11.5px] text-ink-secondary transition-colors hover:text-ink-primary disabled:opacity-40"
+                  >
+                    {prompt}
+                  </button>
+                  {idx < QUICK_PROMPTS.length - 1 && (
+                    <span className="text-[10px] text-hairline" aria-hidden="true">
+                      /
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <form
+              onSubmit={handleSubmit}
+              className="rounded-[24px] border border-hairline bg-surface px-5 pt-3.5 pb-3 transition-colors focus-within:border-ink-tertiary"
+            >
+              <textarea
+                rows={1}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Pergunte qualquer coisa sobre seu PC..."
+                className="max-h-36 w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-ink-primary placeholder:text-ink-tertiary focus:outline-none"
+              />
+
+              <div className="mt-2 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSnapshotTime(
+                        new Date().toLocaleTimeString("pt-BR", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        }),
+                      )
+                    }
+                    title="Snapshot real do seu PC anexado à conversa"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] text-ink-secondary transition-colors hover:bg-elevated hover:text-ink-primary"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span className="tabular-metrics">
+                      {autoSnapshot ? `Snapshot ${snapshotTime}` : "Snapshot desligado"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onGoToSettings}
+                    title="Trocar provedor ou modelo em Configurações"
+                    className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-ink-secondary transition-colors hover:text-ink-primary"
+                  >
+                    <Sparkles className="h-3 w-3 text-kaiju-blue" />
+                    <span className="tabular-metrics">
+                      {activeProvider.defaultModel}
+                    </span>
+                  </button>
+                </div>
+
+                {isBusy ? (
+                  <button
+                    type="button"
+                    onClick={stopGeneration}
+                    aria-label="Interromper resposta"
+                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-elevated text-ink-primary transition-colors hover:bg-hairline"
+                  >
+                    <Square className="h-3 w-3 fill-current" />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!input.trim()}
+                    aria-label="Enviar mensagem"
+                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-kaiju-blue text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-elevated disabled:text-ink-tertiary"
+                  >
+                    <ArrowUp className="h-4 w-4" strokeWidth={2.25} />
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
         </div>
       </div>
     </div>

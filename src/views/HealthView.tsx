@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { HelpCircle } from "lucide-react";
 import {
   AmbientAurora,
@@ -7,6 +7,7 @@ import {
 import { RadialHealthGauge } from "../components/ui/RadialHealthGauge";
 import { SectionRule } from "../components/ui/SectionRule";
 import { SparklineChart } from "../components/ui/SparklineChart";
+import { useSmoothWheel } from "../hooks/useSmoothWheel";
 import type { LiveTelemetryState } from "../hooks/useSystemTelemetry";
 import type {
   GuidedAction,
@@ -34,6 +35,8 @@ export function HealthView({
 }: HealthViewProps) {
   const [expandedHelpId, setExpandedHelpId] = useState<string | null>(null);
   const [showAllProcesses, setShowAllProcesses] = useState(false);
+  const processListRef = useRef<HTMLDivElement | null>(null);
+  useSmoothWheel(processListRef, showAllProcesses);
 
   const { metrics, processes } = telemetry;
   const cpu = metrics.find((m) => m.id === "cpu") ?? metrics[0];
@@ -316,11 +319,22 @@ export function HealthView({
           </div>
 
           <div
-            className={`divide-y divide-hairline-soft pr-1 ${
+            ref={processListRef}
+            className={`divide-y divide-hairline-soft overscroll-contain pr-1.5 ${
               showAllProcesses
-                ? "min-h-0 flex-1 overflow-y-auto"
+                ? "min-h-0 flex-1 overflow-y-auto scroll-smooth pb-3"
                 : "overflow-hidden"
             }`}
+            style={
+              showAllProcesses
+                ? {
+                    maskImage:
+                      "linear-gradient(to bottom, black 0%, black 86%, transparent 100%)",
+                    WebkitMaskImage:
+                      "linear-gradient(to bottom, black 0%, black 86%, transparent 100%)",
+                  }
+                : undefined
+            }
           >
             {visibleProcesses.map((proc) => (
               <div

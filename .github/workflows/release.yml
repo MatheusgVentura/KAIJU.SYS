@@ -1,0 +1,57 @@
+name: Release Windows (KAIJU.SYS)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-tauri:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build and publish Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "KAIJU.SYS ${{ github.ref_name }}"
+          releaseBody: |
+            Release oficial do **KAIJU.SYS** para Windows (x64).
+
+            ### Como instalar
+            Baixe e execute o instalador **`KAIJU.SYS_*_x64-setup.exe`** (ou o pacote **`.msi`**) nos anexos abaixo.
+
+            ### Destaques
+            - Telemetria real de hardware em Rust (CPU, GPU, RAM, discos, plano de energia e processos)
+            - Especialista IA (BYOK) com cofre seguro no Windows Credential Manager (Gemini, OpenAI, Claude, Grok, OpenRouter e OpenAI-Compatible)
+            - Controle de Esforço de raciocínio (Baixo / Médio / Alto), histórico com pastas no Kaiju articulado e seletor flutuante de modelos
+            - Action Cards Human-in-the-Loop, banco SQLite local de Auditoria, rollback em 1 clique e Ponto de Restauração do Windows
+            - Instância única (Single Instance), Bandeja do Windows (System Tray) e verificador automático de atualizações
+          releaseDraft: false
+          prerelease: false

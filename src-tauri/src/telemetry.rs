@@ -119,6 +119,13 @@ struct CachedSlowMetrics {
     last_gpu_check: Option<Instant>,
     gpu: GpuSnapshot,
     has_nvidia_smi: Option<bool>,
+    last_processes_check: Option<Instant>,
+    top_processes: Vec<ProcessSnapshot>,
+    last_disks_check: Option<Instant>,
+    disks: Vec<DiskSnapshot>,
+    primary_disk: DiskSnapshot,
+    last_temp_check: Option<Instant>,
+    cpu_temp: Option<u32>,
 }
 
 pub struct TelemetryState {
@@ -157,18 +164,32 @@ impl TelemetryState {
                     source: "detectando".to_string(),
                 },
                 has_nvidia_smi: None,
+                last_processes_check: None,
+                top_processes: Vec::new(),
+                last_disks_check: None,
+                disks: Vec::new(),
+                primary_disk: DiskSnapshot {
+                    mount: "C:\\".to_string(),
+                    name: "Sistema".to_string(),
+                    fs_type: "NTFS".to_string(),
+                    used_gb: 0.0,
+                    total_gb: 0.0,
+                    free_gb: 0.0,
+                    usage_percent: 0,
+                },
+                last_temp_check: None,
+                cpu_temp: None,
             }),
         }
     }
 
     pub fn collect_snapshot(&self) -> SystemSnapshot {
+        let now = Instant::now();
         let mut sys = self.sys.lock().expect("telemetry sys mutex poisoned");
-        sys.refresh_cpu_usage();
         sys.refresh_cpu_frequency();
         sys.refresh_memory();
-        sys.refresh_processes(ProcessesToUpdate::All, true);
 
-        // CPU
+        // CPU (via Win32 GetSystemTimes — ultra leve e preciso)
         let cpus = sys.cpus();
         let cpu_name = cpus
             .first()
@@ -189,28 +210,6 @@ impl TelemetryState {
         let logical_cores = cpus.len().max(1);
         let physical_cores = sys.physical_core_count().unwrap_or(logical_cores);
 
-        // Temperatura de CPU via sysinfo::Components (inicializado lazy em worker thread)
-        let cpu_temp = {
-            let mut comps_guard = self
-                .components
-                .lock()
-                .expect("telemetry components mutex poisoned");
-            let comps = comps_guard.get_or_insert_with(Components::new_with_refreshed_list);
-            comps.refresh(false);
-            comps
-                .iter()
-                .find(|c| {
-                    let lbl = c.label().to_lowercase();
-                    lbl.contains("cpu")
-                        || lbl.contains("package")
-                        || lbl.contains("tctl")
-                        || lbl.contains("core")
-                })
-                .and_then(|c| c.temperature())
-                .filter(|t| *t > 5.0 && *t < 125.0)
-                .map(|t| t.round() as u32)
-        };
-
         // RAM
         let total_mem = sys.total_memory() as f64;
         let used_mem = sys.used_memory() as f64;
@@ -223,102 +222,179 @@ impl TelemetryState {
             0
         };
 
-        // Top Processos agregados por nome amigável (evita 15 linhas duplicadas do Chrome!)
-        let mut grouped: std::collections::HashMap<String, (u32, u64, f32, usize)> =
-            std::collections::HashMap::new();
-        for (pid, proc_) in sys.processes() {
-            let raw_name = proc_.name().to_string_lossy().to_string();
-            if raw_name.is_empty()
-                || raw_name.eq_ignore_ascii_case("System Idle Process")
-                || raw_name.eq_ignore_ascii_case("Memory Compression")
-            {
-                continue;
-            }
-            let clean = prettify_process_name(&raw_name);
-            let mem = proc_.memory();
-            let cpu = proc_.cpu_usage() / (logical_cores as f32);
-            let entry = grouped.entry(clean).or_insert((pid.as_u32(), 0, 0.0, 0));
-            entry.1 = entry.1.saturating_add(mem);
-            entry.2 += cpu;
-            entry.3 += 1;
-        }
+        // Processos: atualiza a cada 3 segundos (evita reescanear ~250 processos todo segundo)
+        let need_processes = {
+            let slow = self.slow.lock().expect("telemetry slow mutex poisoned");
+            slow.last_processes_check
+                .map(|t| now.duration_since(t) >= Duration::from_secs(3))
+                .unwrap_or(true)
+        };
 
-        let mut top_processes: Vec<ProcessSnapshot> = grouped
-            .into_iter()
-            .map(|(name, (pid, mem_bytes, cpu, count))| {
-                let label = if count > 1 && !name.ends_with(".exe") {
-                    format!("{name} ({count})")
-                } else {
-                    name
-                };
-                ProcessSnapshot {
-                    pid,
-                    name: label,
-                    memory_gb: ((mem_bytes as f64 / bytes_per_gb) * 100.0).round() as f32 / 100.0,
-                    cpu_percent: (cpu.clamp(0.0, 100.0) * 10.0).round() / 10.0,
+        let top_processes = if need_processes {
+            sys.refresh_processes(ProcessesToUpdate::All, true);
+            let mut grouped: std::collections::HashMap<String, (u32, u64, f32, usize)> =
+                std::collections::HashMap::new();
+            for (pid, proc_) in sys.processes() {
+                let raw_name = proc_.name().to_string_lossy().to_string();
+                if raw_name.is_empty()
+                    || raw_name.eq_ignore_ascii_case("System Idle Process")
+                    || raw_name.eq_ignore_ascii_case("Memory Compression")
+                {
+                    continue;
                 }
-            })
-            .collect();
+                let clean = prettify_process_name(&raw_name);
+                let mem = proc_.memory();
+                let cpu = proc_.cpu_usage() / (logical_cores as f32);
+                let entry = grouped.entry(clean).or_insert((pid.as_u32(), 0, 0.0, 0));
+                entry.1 = entry.1.saturating_add(mem);
+                entry.2 += cpu;
+                entry.3 += 1;
+            }
 
-        top_processes.sort_by(|a, b| {
-            b.memory_gb
-                .partial_cmp(&a.memory_gb)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        top_processes.truncate(8);
+            let mut list: Vec<ProcessSnapshot> = grouped
+                .into_iter()
+                .map(|(name, (pid, mem_bytes, cpu, count))| {
+                    let label = if count > 1 && !name.ends_with(".exe") {
+                        format!("{name} ({count})")
+                    } else {
+                        name
+                    };
+                    ProcessSnapshot {
+                        pid,
+                        name: label,
+                        memory_gb: ((mem_bytes as f64 / bytes_per_gb) * 100.0).round() as f32
+                            / 100.0,
+                        cpu_percent: (cpu.clamp(0.0, 100.0) * 10.0).round() / 10.0,
+                    }
+                })
+                .collect();
+
+            list.sort_by(|a, b| {
+                b.memory_gb
+                    .partial_cmp(&a.memory_gb)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            list.truncate(8);
+
+            let mut slow = self.slow.lock().expect("telemetry slow mutex poisoned");
+            slow.top_processes = list.clone();
+            slow.last_processes_check = Some(now);
+            list
+        } else {
+            self.slow
+                .lock()
+                .expect("telemetry slow mutex poisoned")
+                .top_processes
+                .clone()
+        };
 
         let os_version = System::long_os_version().unwrap_or_else(|| "Windows".to_string());
         let uptime_seconds = System::uptime();
         drop(sys);
 
-        // Discos (refresh_list garante que a lista inicial seja carregada na primeira coleta)
-        let disks_vec: Vec<DiskSnapshot> = {
-            let mut disks = self.disks.lock().expect("telemetry disks mutex poisoned");
-            disks.refresh(true);
-            disks
-                .iter()
-                .filter(|d| d.total_space() > 0)
-                .map(|d| {
-                    let total = d.total_space() as f64;
-                    let avail = d.available_space() as f64;
-                    let used = (total - avail).max(0.0);
-                    let pct = ((used / total) * 100.0).clamp(0.0, 100.0).round() as u8;
-                    DiskSnapshot {
-                        mount: d.mount_point().to_string_lossy().to_string(),
-                        name: d.name().to_string_lossy().to_string(),
-                        fs_type: d.file_system().to_string_lossy().to_string(),
-                        used_gb: (used / bytes_per_gb).round() as f32,
-                        total_gb: (total / bytes_per_gb).round() as f32,
-                        free_gb: (avail / bytes_per_gb).round() as f32,
-                        usage_percent: pct,
-                    }
-                })
-                .collect()
+        // Temperatura de CPU: atualiza a cada 3 segundos
+        let cpu_temp = {
+            let need_temp = {
+                let slow = self.slow.lock().expect("telemetry slow mutex poisoned");
+                slow.last_temp_check
+                    .map(|t| now.duration_since(t) >= Duration::from_secs(3))
+                    .unwrap_or(true)
+            };
+            if need_temp {
+                let mut comps_guard = self
+                    .components
+                    .lock()
+                    .expect("telemetry components mutex poisoned");
+                let comps = comps_guard.get_or_insert_with(Components::new_with_refreshed_list);
+                comps.refresh(false);
+                let measured = comps
+                    .iter()
+                    .find(|c| {
+                        let lbl = c.label().to_lowercase();
+                        lbl.contains("cpu")
+                            || lbl.contains("package")
+                            || lbl.contains("tctl")
+                            || lbl.contains("core")
+                    })
+                    .and_then(|c| c.temperature())
+                    .filter(|t| *t > 5.0 && *t < 125.0)
+                    .map(|t| t.round() as u32);
+                let mut slow = self.slow.lock().expect("telemetry slow mutex poisoned");
+                slow.cpu_temp = measured;
+                slow.last_temp_check = Some(now);
+                measured
+            } else {
+                self.slow
+                    .lock()
+                    .expect("telemetry slow mutex poisoned")
+                    .cpu_temp
+            }
         };
 
-        let primary_disk = disks_vec
-            .iter()
-            .find(|d| d.mount.to_uppercase().starts_with("C:"))
-            .or_else(|| disks_vec.first())
-            .cloned()
-            .unwrap_or(DiskSnapshot {
-                mount: "C:\\".to_string(),
-                name: "Sistema".to_string(),
-                fs_type: "NTFS".to_string(),
-                used_gb: 0.0,
-                total_gb: 0.0,
-                free_gb: 0.0,
-                usage_percent: 0,
-            });
+        // Discos: atualiza a cada 5 segundos
+        let (disks_vec, primary_disk) = {
+            let need_disks = {
+                let slow = self.slow.lock().expect("telemetry slow mutex poisoned");
+                slow.last_disks_check
+                    .map(|t| now.duration_since(t) >= Duration::from_secs(5))
+                    .unwrap_or(true)
+            };
+            if need_disks {
+                let mut disks = self.disks.lock().expect("telemetry disks mutex poisoned");
+                disks.refresh(true);
+                let list: Vec<DiskSnapshot> = disks
+                    .iter()
+                    .filter(|d| d.total_space() > 0)
+                    .map(|d| {
+                        let total = d.total_space() as f64;
+                        let avail = d.available_space() as f64;
+                        let used = (total - avail).max(0.0);
+                        let pct = ((used / total) * 100.0).clamp(0.0, 100.0).round() as u8;
+                        DiskSnapshot {
+                            mount: d.mount_point().to_string_lossy().to_string(),
+                            name: d.name().to_string_lossy().to_string(),
+                            fs_type: d.file_system().to_string_lossy().to_string(),
+                            used_gb: (used / bytes_per_gb).round() as f32,
+                            total_gb: (total / bytes_per_gb).round() as f32,
+                            free_gb: (avail / bytes_per_gb).round() as f32,
+                            usage_percent: pct,
+                        }
+                    })
+                    .collect();
 
-        // Métricas mais lentas (Plano de Energia a cada 10s, GPU a cada 2s)
+                let primary = list
+                    .iter()
+                    .find(|d| d.mount.to_uppercase().starts_with("C:"))
+                    .or_else(|| list.first())
+                    .cloned()
+                    .unwrap_or(DiskSnapshot {
+                        mount: "C:\\".to_string(),
+                        name: "Sistema".to_string(),
+                        fs_type: "NTFS".to_string(),
+                        used_gb: 0.0,
+                        total_gb: 0.0,
+                        free_gb: 0.0,
+                        usage_percent: 0,
+                    });
+
+                let mut slow = self.slow.lock().expect("telemetry slow mutex poisoned");
+                slow.disks = list.clone();
+                slow.primary_disk = primary.clone();
+                slow.last_disks_check = Some(now);
+                (list, primary)
+            } else {
+                let slow = self.slow.lock().expect("telemetry slow mutex poisoned");
+                (slow.disks.clone(), slow.primary_disk.clone())
+            }
+        };
+
+        // Métricas mais lentas (Plano de Energia a cada 15s, GPU a cada 3s)
         let (power_plan, gpu) = {
             let mut slow = self.slow.lock().expect("telemetry slow mutex poisoned");
-            let now = Instant::now();
 
             let need_power = slow
                 .last_power_check
-                .map(|t| now.duration_since(t) >= Duration::from_secs(10))
+                .map(|t| now.duration_since(t) >= Duration::from_secs(15))
                 .unwrap_or(true);
             if need_power {
                 if let Some(plan) = query_windows_power_plan() {
@@ -329,7 +405,7 @@ impl TelemetryState {
 
             let need_gpu = slow
                 .last_gpu_check
-                .map(|t| now.duration_since(t) >= Duration::from_secs(2))
+                .map(|t| now.duration_since(t) >= Duration::from_secs(3))
                 .unwrap_or(true);
             if need_gpu {
                 if slow.has_nvidia_smi != Some(false) {

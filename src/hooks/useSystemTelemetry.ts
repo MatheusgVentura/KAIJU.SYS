@@ -144,6 +144,7 @@ export function useSystemTelemetry(
     let active = true;
 
     async function fetchSnapshot() {
+      if (document.hidden) return;
       try {
         const data = await invoke<SystemSnapshot>("get_system_snapshot");
         if (!active) return;
@@ -160,9 +161,14 @@ export function useSystemTelemetry(
 
     fetchSnapshot();
     const timer = window.setInterval(fetchSnapshot, INTERVAL_MS[pollInterval]);
+    const onVisibility = () => {
+      if (!document.hidden) fetchSnapshot();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       active = false;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [pollInterval]);
 

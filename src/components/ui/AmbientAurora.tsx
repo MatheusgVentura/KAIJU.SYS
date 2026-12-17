@@ -118,7 +118,8 @@ function SeamlessFlowLayer({
       }`}
       style={{
         opacity,
-        filter: variant === "a" ? "blur(24px)" : "blur(14px)",
+        filter: variant === "a" ? "blur(14px)" : "blur(8px)",
+        contain: "strict",
       }}
     >
       <svg

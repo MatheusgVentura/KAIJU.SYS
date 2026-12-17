@@ -173,12 +173,10 @@ html.light .kaiju-logo-mark {
 @keyframes kaiju-breathe {
   0%,
   100% {
-    opacity: 0.92;
-    filter: drop-shadow(0 0 6px var(--kaiju-glow));
+    opacity: 0.88;
   }
   50% {
     opacity: 1;
-    filter: drop-shadow(0 0 13px var(--kaiju-glow));
   }
 }
 

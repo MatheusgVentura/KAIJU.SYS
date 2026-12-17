@@ -1,0 +1,464 @@
+use crate::telemetry::SystemSnapshot;
+use crate::vault;
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatMessageInput {
+    pub role: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiChatRequest {
+    pub provider_id: String,
+    pub model: String,
+    pub base_url: Option<String>,
+    pub messages: Vec<ChatMessageInput>,
+    pub include_snapshot: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiChatResponse {
+    pub reply: String,
+    pub latency_ms: u64,
+    pub model_used: String,
+    pub snapshot_attached: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiTestResult {
+    pub ok: bool,
+    pub latency_ms: u64,
+    pub message: String,
+}
+
+fn build_http_client() -> Result<Client, String> {
+    Client::builder()
+        .timeout(Duration::from_secs(45))
+        .build()
+        .map_err(|e| format!("Falha ao criar cliente HTTP: {e}"))
+}
+
+fn format_system_prompt(snapshot: Option<&SystemSnapshot>) -> String {
+    let mut prompt = String::from(
+        "Você é o Especialista de Otimização do KAIJU.SYS — um engenheiro sênior de Windows e hardware que fala em Português do Brasil de forma clara, direta e acolhedora até para quem não entende nada de PC.\n\
+         Regras obrigatórias:\n\
+         1. Baseie sua análise nos dados reais da máquina do usuário (quando fornecidos). Nunca invente números.\n\
+         2. Seja honesto: diga quando o PC já está saudável e evite 'otimizações placebo' que não trazem ganho real.\n\
+         3. Nunca recomende desativar antivírus/segurança crítica sem aviso explícito de risco.\n\
+         4. Explique em linguagem simples o 'porquê' e o ganho prático real de cada sugestão.\n\
+         5. Respostas concisas, bem organizadas em parágrafos curtos ou tópicos objetivos.",
+    );
+
+    if let Some(s) = snapshot {
+        let cpu_temp = s
+            .cpu
+            .temperature_c
+            .map(|t| format!("{t}°C"))
+            .unwrap_or_else(|| "não exposta".to_string());
+        let gpu_temp = s
+            .gpu
+            .temperature_c
+            .map(|t| format!("{t}°C"))
+            .unwrap_or_else(|| "não exposta".to_string());
+        let gpu_use = s
+            .gpu
+            .usage_percent
+            .map(|u| format!("{u}%"))
+            .unwrap_or_else(|| "n/d".to_string());
+        let vram = match (s.gpu.vram_used_gb, s.gpu.vram_total_gb) {
+            (Some(u), Some(t)) => format!("{u:.1} / {t:.0} GB"),
+            (None, Some(t)) => format!("{t:.0} GB"),
+            _ => "n/d".to_string(),
+        };
+
+        let top_procs: String = s
+            .top_processes
+            .iter()
+            .take(6)
+            .map(|p| format!("- {} ({:.2} GB RAM, {:.1}% CPU)", p.name, p.memory_gb, p.cpu_percent))
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        prompt.push_str(&format!(
+            "\n\n=== SNAPSHOT REAL DO COMPUTADOR AGORA ===\n\
+             Sistema: {}\n\
+             Tempo ligado: {} minutos\n\
+             Plano de energia ativo: {}\n\
+             CPU: {} | Uso: {}% | Clock: {:.2} GHz | Núcleos: {}C/{}T | Temp: {}\n\
+             GPU: {} | Uso: {} | Temp: {} | VRAM: {}\n\
+             RAM: {:.1} / {:.1} GB ({}%)\n\
+             Disco Principal ({}): {:.0} / {:.0} GB ({}% usado, {:.0} GB livres)\n\
+             Maiores processos:\n{}",
+            s.os_version,
+            s.uptime_seconds / 60,
+            s.power_plan,
+            s.cpu.name,
+            s.cpu.usage_percent,
+            s.cpu.frequency_ghz,
+            s.cpu.physical_cores,
+            s.cpu.logical_cores,
+            cpu_temp,
+            s.gpu.name,
+            gpu_use,
+            gpu_temp,
+            vram,
+            s.ram.used_gb,
+            s.ram.total_gb,
+            s.ram.usage_percent,
+            s.primary_disk.mount,
+            s.primary_disk.used_gb,
+            s.primary_disk.total_gb,
+            s.primary_disk.usage_percent,
+            s.primary_disk.free_gb,
+            top_procs
+        ));
+    }
+
+    prompt
+}
+
+fn resolve_api_key(provider_id: &str, override_key: Option<&str>) -> Result<String, String> {
+    if let Some(k) = override_key {
+        let trimmed = k.trim();
+        if !trimmed.is_empty() && !trimmed.contains('•') {
+            return Ok(trimmed.to_string());
+        }
+    }
+
+    if let Some(stored) = vault::get_key(provider_id)? {
+        return Ok(stored);
+    }
+
+    if provider_id == "custom" {
+        return Ok(String::new());
+    }
+
+    Err(format!(
+        "Nenhuma chave de API configurada para '{}'. Adicione sua chave na aba Configurações.",
+        provider_id
+    ))
+}
+
+async fn call_gemini(
+    client: &Client,
+    api_key: &str,
+    model: &str,
+    system_prompt: &str,
+    messages: &[ChatMessageInput],
+) -> Result<String, String> {
+    let url = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
+        model.trim(),
+        api_key.trim()
+    );
+
+    let contents: Vec<Value> = messages
+        .iter()
+        .map(|m| {
+            let role = if m.role == "assistant" { "model" } else { "user" };
+            json!({
+                "role": role,
+                "parts": [{ "text": m.content }]
+            })
+        })
+        .collect();
+
+    let body = json!({
+        "system_instruction": {
+            "parts": [{ "text": system_prompt }]
+        },
+        "contents": contents,
+        "generationConfig": {
+            "temperature": 0.4,
+            "maxOutputTokens": 1200
+        }
+    });
+
+    let resp = client
+        .post(&url)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("Erro de rede ao conectar no Google Gemini: {e}"))?;
+
+    let status = resp.status();
+    let payload: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("Resposta inválida do Google Gemini: {e}"))?;
+
+    if !status.is_success() {
+        let detail = payload
+            .pointer("/error/message")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Verifique sua chave de API e o modelo selecionado.");
+        return Err(format!("Google Gemini ({}): {}", status.as_u16(), detail));
+    }
+
+    payload
+        .pointer("/candidates/0/content/parts/0/text")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "Google Gemini retornou resposta vazia.".to_string())
+}
+
+async fn call_anthropic(
+    client: &Client,
+    api_key: &str,
+    model: &str,
+    system_prompt: &str,
+    messages: &[ChatMessageInput],
+) -> Result<String, String> {
+    let formatted: Vec<Value> = messages
+        .iter()
+        .map(|m| {
+            let role = if m.role == "assistant" {
+                "assistant"
+            } else {
+                "user"
+            };
+            json!({ "role": role, "content": m.content })
+        })
+        .collect();
+
+    let body = json!({
+        "model": model.trim(),
+        "max_tokens": 1200,
+        "system": system_prompt,
+        "messages": formatted
+    });
+
+    let resp = client
+        .post("https://api.anthropic.com/v1/messages")
+        .header("x-api-key", api_key.trim())
+        .header("anthropic-version", "2023-06-01")
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("Erro de rede ao conectar no Anthropic Claude: {e}"))?;
+
+    let status = resp.status();
+    let payload: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("Resposta inválida do Anthropic Claude: {e}"))?;
+
+    if !status.is_success() {
+        let detail = payload
+            .pointer("/error/message")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Verifique sua chave de API.");
+        return Err(format!("Anthropic Claude ({}): {}", status.as_u16(), detail));
+    }
+
+    payload
+        .pointer("/content/0/text")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "Anthropic Claude retornou resposta vazia.".to_string())
+}
+
+async fn call_openai_compatible(
+    client: &Client,
+    endpoint_base: &str,
+    provider_label: &str,
+    api_key: &str,
+    model: &str,
+    system_prompt: &str,
+    messages: &[ChatMessageInput],
+) -> Result<String, String> {
+    let base = endpoint_base.trim().trim_end_matches('/');
+    let url = if base.ends_with("/chat/completions") {
+        base.to_string()
+    } else {
+        format!("{base}/chat/completions")
+    };
+
+    let mut formatted = vec![json!({ "role": "system", "content": system_prompt })];
+    for m in messages {
+        let role = if m.role == "assistant" {
+            "assistant"
+        } else {
+            "user"
+        };
+        formatted.push(json!({ "role": role, "content": m.content }));
+    }
+
+    let body = json!({
+        "model": model.trim(),
+        "messages": formatted,
+        "temperature": 0.4
+    });
+
+    let mut req = client.post(&url).json(&body);
+    if !api_key.trim().is_empty() {
+        req = req.bearer_auth(api_key.trim());
+    }
+
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("Erro de rede ao conectar em {provider_label}: {e}"))?;
+
+    let status = resp.status();
+    let payload: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("Resposta inválida de {provider_label}: {e}"))?;
+
+    if !status.is_success() {
+        let detail = payload
+            .pointer("/error/message")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Verifique a chave, o modelo ou a URL base.");
+        return Err(format!("{provider_label} ({}): {}", status.as_u16(), detail));
+    }
+
+    payload
+        .pointer("/choices/0/message/content")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| format!("{provider_label} retornou resposta vazia."))
+}
+
+async fn dispatch_provider(
+    provider_id: &str,
+    model: &str,
+    base_url: Option<&str>,
+    api_key: &str,
+    system_prompt: &str,
+    messages: &[ChatMessageInput],
+) -> Result<String, String> {
+    let client = build_http_client()?;
+    match provider_id {
+        "gemini" => call_gemini(&client, api_key, model, system_prompt, messages).await,
+        "claude" => call_anthropic(&client, api_key, model, system_prompt, messages).await,
+        "openai" => {
+            call_openai_compatible(
+                &client,
+                "https://api.openai.com/v1",
+                "OpenAI",
+                api_key,
+                model,
+                system_prompt,
+                messages,
+            )
+            .await
+        }
+        "grok" => {
+            call_openai_compatible(
+                &client,
+                "https://api.x.ai/v1",
+                "xAI Grok",
+                api_key,
+                model,
+                system_prompt,
+                messages,
+            )
+            .await
+        }
+        "custom" => {
+            let url = base_url
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .unwrap_or("http://localhost:11434/v1");
+            call_openai_compatible(
+                &client,
+                url,
+                "Provedor Custom",
+                api_key,
+                model,
+                system_prompt,
+                messages,
+            )
+            .await
+        }
+        other => Err(format!("Provedor desconhecido: {other}")),
+    }
+}
+
+pub async fn test_connection(
+    provider_id: String,
+    model: String,
+    base_url: Option<String>,
+    api_key_override: Option<String>,
+) -> AiTestResult {
+    let start = Instant::now();
+    let api_key = match resolve_api_key(&provider_id, api_key_override.as_deref()) {
+        Ok(k) => k,
+        Err(msg) => {
+            return AiTestResult {
+                ok: false,
+                latency_ms: 0,
+                message: msg,
+            };
+        }
+    };
+
+    let ping = vec![ChatMessageInput {
+        role: "user".to_string(),
+        content: "Responda apenas OK.".to_string(),
+    }];
+
+    match dispatch_provider(
+        &provider_id,
+        &model,
+        base_url.as_deref(),
+        &api_key,
+        "Responda apenas OK.",
+        &ping,
+    )
+    .await
+    {
+        Ok(_) => {
+            let latency_ms = start.elapsed().as_millis() as u64;
+            AiTestResult {
+                ok: true,
+                latency_ms,
+                message: format!("Conexão validada com sucesso ({latency_ms}ms)"),
+            }
+        }
+        Err(err) => AiTestResult {
+            ok: false,
+            latency_ms: start.elapsed().as_millis() as u64,
+            message: err,
+        },
+    }
+}
+
+pub async fn run_chat(
+    req: AiChatRequest,
+    snapshot: Option<SystemSnapshot>,
+) -> Result<AiChatResponse, String> {
+    let start = Instant::now();
+    let api_key = resolve_api_key(&req.provider_id, None)?;
+    let system_prompt = format_system_prompt(snapshot.as_ref());
+
+    let reply = dispatch_provider(
+        &req.provider_id,
+        &req.model,
+        req.base_url.as_deref(),
+        &api_key,
+        &system_prompt,
+        &req.messages,
+    )
+    .await?;
+
+    Ok(AiChatResponse {
+        reply,
+        latency_ms: start.elapsed().as_millis() as u64,
+        model_used: req.model,
+        snapshot_attached: snapshot.is_some(),
+    })
+}

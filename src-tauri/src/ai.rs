@@ -422,6 +422,11 @@ async fn call_openai_compatible(
     if !api_key.trim().is_empty() {
         req = req.bearer_auth(api_key.trim());
     }
+    if endpoint_base.contains("openrouter.ai") {
+        req = req
+            .header("HTTP-Referer", "https://github.com/MatheusgVentura/KAIJU.SYS")
+            .header("X-Title", "KAIJU.SYS");
+    }
 
     let resp = req
         .send()
@@ -501,6 +506,19 @@ async fn dispatch_provider(
                 &client,
                 "https://api.x.ai/v1",
                 "xAI Grok",
+                api_key,
+                model,
+                system_prompt,
+                messages,
+                reasoning_effort,
+            )
+            .await
+        }
+        "openrouter" => {
+            call_openai_compatible(
+                &client,
+                "https://openrouter.ai/api/v1",
+                "OpenRouter",
                 api_key,
                 model,
                 system_prompt,
@@ -781,10 +799,11 @@ pub async fn fetch_models(
                 .unwrap_or_default();
             Ok(models)
         }
-        "openai" | "grok" | "custom" => {
+        "openai" | "grok" | "openrouter" | "custom" => {
             let base = match provider_id.as_str() {
                 "openai" => "https://api.openai.com/v1",
                 "grok" => "https://api.x.ai/v1",
+                "openrouter" => "https://openrouter.ai/api/v1",
                 _ => base_url
                     .as_deref()
                     .map(|s| s.trim())

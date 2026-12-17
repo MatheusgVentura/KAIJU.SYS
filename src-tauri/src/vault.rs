@@ -2,7 +2,7 @@ use keyring::Entry;
 use serde::Serialize;
 
 const SERVICE_NAME: &str = "kaiju-sys";
-const KNOWN_PROVIDERS: [&str; 5] = ["gemini", "openai", "claude", "grok", "custom"];
+const KNOWN_PROVIDERS: [&str; 6] = ["gemini", "openai", "claude", "grok", "openrouter", "custom"];
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

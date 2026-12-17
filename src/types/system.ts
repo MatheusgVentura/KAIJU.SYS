@@ -75,7 +75,13 @@ export interface AuditEntry {
   rollbackNote: string;
 }
 
-export type ProviderId = "gemini" | "openai" | "claude" | "grok" | "custom";
+export type ProviderId =
+  | "gemini"
+  | "openai"
+  | "claude"
+  | "grok"
+  | "openrouter"
+  | "custom";
 
 export interface AiProviderConfig {
   id: ProviderId;

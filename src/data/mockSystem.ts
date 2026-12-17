@@ -227,6 +227,20 @@ export const INITIAL_PROVIDERS: AiProviderConfig[] = [
     maskedKey: "",
   },
   {
+    id: "openrouter",
+    name: "OpenRouter",
+    defaultModel: "deepseek/deepseek-r1:free",
+    availableModels: [
+      "deepseek/deepseek-r1:free",
+      "meta-llama/llama-3.3-70b-instruct:free",
+      "google/gemini-2.5-flash",
+      "anthropic/claude-sonnet-4",
+      "openai/gpt-4.1-mini",
+    ],
+    connected: false,
+    maskedKey: "",
+  },
+  {
     id: "custom",
     name: "OpenAI-Compatible",
     defaultModel: "llama3.3:latest",

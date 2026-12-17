@@ -125,7 +125,7 @@ export function HealthView({
   }
 
   return (
-    <div className="grid flex-1 grid-cols-1 overflow-y-auto bg-canvas lg:grid-cols-12">
+    <div className="grid flex-1 grid-cols-1 overflow-y-auto bg-canvas lg:grid-cols-12 lg:overflow-hidden">
       {/* COLUNA ESQUERDA (35%): Coluna Heroica com Ambient Aurora dissolvendo sem corte seco */}
       <aside className="relative flex flex-col items-center justify-between gap-7 overflow-hidden bg-canvas px-10 py-9 lg:col-span-4">
         <AmbientAurora status={auroraStatus} />
@@ -193,7 +193,7 @@ export function HealthView({
       </aside>
 
       {/* COLUNA DIREITA (65%): Estilo 2 — Recuo Editorial + Micro-Traço Azul (zero grade cruzada) */}
-      <div className="flex flex-col gap-9 px-10 py-8 lg:col-span-8">
+      <div className="flex min-h-0 flex-col gap-7 px-10 py-7 lg:col-span-8 lg:overflow-hidden">
         {/* LINHA 1: CPU e GPU com Sparklines */}
         <section className="grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-2">
           {[
@@ -273,8 +273,8 @@ export function HealthView({
           {renderLinearModule(disk, telemetry.diskSubtitle)}
         </section>
 
-        {/* LINHA 3: Maiores consumidores + Atalhos guiados */}
-        <section className="flex flex-1 flex-col gap-3.5">
+        {/* LINHA 3: Maiores consumidores + Atalhos guiados (scroll interno sem esticar a janela) */}
+        <section className="flex min-h-0 flex-1 flex-col gap-3">
           <SectionRule />
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -315,7 +315,13 @@ export function HealthView({
             </div>
           </div>
 
-          <div className="divide-y divide-hairline-soft">
+          <div
+            className={`divide-y divide-hairline-soft pr-1 ${
+              showAllProcesses
+                ? "min-h-0 flex-1 overflow-y-auto"
+                : "overflow-hidden"
+            }`}
+          >
             {visibleProcesses.map((proc) => (
               <div
                 key={proc.pid}

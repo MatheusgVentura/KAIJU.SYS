@@ -274,7 +274,7 @@ impl TelemetryState {
                     .partial_cmp(&a.memory_gb)
                     .unwrap_or(std::cmp::Ordering::Equal)
             });
-            list.truncate(8);
+            list.truncate(16);
 
             let mut slow = self.slow.lock().expect("telemetry slow mutex poisoned");
             slow.top_processes = list.clone();

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Moon, Square, Sun, X } from "lucide-react";
+import { KaijuLogoMark } from "../ui/KaijuLogoMark";
 import type { TabId } from "../../types/system";
 
 export type ThemeMode = "dark" | "light";
@@ -137,11 +138,7 @@ export function TopNav({
           onClick={() => onTabChange("health")}
           className="flex cursor-pointer items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-kaiju-blue"
         >
-          <img
-            src="/kaiju-logo.png"
-            alt="KAIJU.SYS"
-            className="kaiju-logo-mark h-7 w-7 object-contain"
-          />
+          <KaijuLogoMark className="h-7 w-7 shrink-0" />
           <span className="text-sm font-bold tracking-[0.12em] text-ink-primary">
             KAIJU.SYS
           </span>

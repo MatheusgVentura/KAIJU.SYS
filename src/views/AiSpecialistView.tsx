@@ -25,6 +25,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { KaijuLogoMark } from "../components/ui/KaijuLogoMark";
 import { KaijuMouthPanel } from "../components/ui/KaijuMouthPanel";
 import type { AiProviderConfig } from "../types/system";
 import { formatRelativeTime } from "../utils/relativeTime";
@@ -775,11 +776,7 @@ export function AiSpecialistView({
             {messages.length === 0 ? (
               <div className="flex flex-col items-start gap-4 pt-10">
                 <div className="flex items-center gap-3">
-                  <img
-                    src="/kaiju-logo.png"
-                    alt="KAIJU.SYS"
-                    className="kaiju-logo-mark h-8 w-8 object-contain"
-                  />
+                  <KaijuLogoMark className="h-8 w-8 shrink-0" />
                   <span className="tabular-metrics text-[10px] font-bold tracking-[0.16em] text-kaiju-blue uppercase">
                     Especialista IA • BYOK
                   </span>

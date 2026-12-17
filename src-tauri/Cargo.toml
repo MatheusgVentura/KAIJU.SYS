@@ -1,6 +1,6 @@
 [package]
 name = "kaiju-sys"
-version = "0.1.0"
+version = "1.0.0"
 description = "KAIJU.SYS — Monitoramento de hardware e otimizacao de Windows assistida por IA"
 authors = ["Matheus Ventura"]
 license = "MIT"
@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sysinfo = "0.33"

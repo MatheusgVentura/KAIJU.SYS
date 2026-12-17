@@ -38,6 +38,15 @@ interface PreferencesViewProps {
   onChangeAutoSnapshot: (value: boolean) => void;
   minimizeToTray: boolean;
   onChangeMinimizeToTray: (value: boolean) => void;
+  appVersion: string;
+  availableUpdateVersion?: string | null;
+  isUpdating?: boolean;
+  onCheckUpdate: () => Promise<{
+    currentVersion: string;
+    latestVersion: string;
+    hasUpdate: boolean;
+  }>;
+  onInstallUpdate: () => Promise<void>;
 }
 
 const POLL_INTERVALS: PollInterval[] = ["1.0s", "2.0s", "5.0s"];
@@ -92,6 +101,11 @@ export function PreferencesView({
   onChangeAutoSnapshot,
   minimizeToTray,
   onChangeMinimizeToTray,
+  appVersion,
+  availableUpdateVersion,
+  isUpdating = false,
+  onCheckUpdate,
+  onInstallUpdate,
 }: PreferencesViewProps) {
   const [expandedId, setExpandedId] = useState<ProviderId | null>(
     initialExpandedProviderId ?? activeProviderId,
@@ -109,6 +123,25 @@ export function PreferencesView({
   const [feedback, setFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
 
   const [autoRestorePoint, setAutoRestorePoint] = useState(true);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+
+  async function handleManualCheckUpdate() {
+    setCheckingUpdate(true);
+    setUpdateMsg(null);
+    try {
+      const info = await onCheckUpdate();
+      setUpdateMsg(
+        info.hasUpdate
+          ? `Nova versão v${info.latestVersion} disponível!`
+          : `Você já está na versão mais recente (v${info.currentVersion}).`,
+      );
+    } catch (err) {
+      setUpdateMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
 
   useEffect(() => {
     if (initialExpandedProviderId) {
@@ -656,6 +689,40 @@ export function PreferencesView({
                 onChange={onChangeMinimizeToTray}
                 label="Manter leve na bandeja do Windows"
               />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 py-4">
+              <div className="space-y-0.5">
+                <p className="text-[13px] font-medium text-ink-primary">
+                  Versão e atualizações do KAIJU.SYS
+                </p>
+                <p className="tabular-metrics text-[11px] text-ink-secondary">
+                  {updateMsg ?? `Instalado: v${appVersion} • Verificação automática via GitHub Releases`}
+                </p>
+              </div>
+              <div className="flex items-center gap-2.5">
+                {availableUpdateVersion ? (
+                  <button
+                    type="button"
+                    onClick={() => void onInstallUpdate()}
+                    disabled={isUpdating}
+                    className="tabular-metrics cursor-pointer rounded-[5px] bg-kaiju-blue px-3 py-1.5 text-xs font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-50"
+                  >
+                    {isUpdating
+                      ? "Baixando..."
+                      : `Atualizar para v${availableUpdateVersion}`}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleManualCheckUpdate()}
+                    disabled={checkingUpdate}
+                    className="cursor-pointer rounded-[5px] border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue disabled:opacity-50"
+                  >
+                    {checkingUpdate ? "Verificando..." : "Verificar atualizações"}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </section>

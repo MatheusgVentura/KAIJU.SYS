@@ -1,7 +1,7 @@
 {
   "name": "kaiju-sys",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Monitoramento de hardware e otimizacao de Windows assistida por IA com controle total do usuario.",
   "type": "module",
   "scripts": {

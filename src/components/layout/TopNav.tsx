@@ -1,6 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Copy, Minus, Moon, Square, Sun, X } from "lucide-react";
+import {
+  ArrowDownToLine,
+  Copy,
+  Loader2,
+  Minus,
+  Moon,
+  Square,
+  Sun,
+  X,
+} from "lucide-react";
 import { KaijuLogoMark } from "../ui/KaijuLogoMark";
 import type { TabId } from "../../types/system";
 
@@ -11,6 +20,9 @@ interface TopNavProps {
   onTabChange: (tab: TabId) => void;
   theme: ThemeMode;
   onToggleTheme: (origin: { x: number; y: number }) => void;
+  availableUpdateVersion?: string | null;
+  isUpdating?: boolean;
+  onInstallUpdate?: () => void;
 }
 
 const TABS: { id: TabId; label: string }[] = [
@@ -25,6 +37,9 @@ export function TopNav({
   onTabChange,
   theme,
   onToggleTheme,
+  availableUpdateVersion,
+  isUpdating = false,
+  onInstallUpdate,
 }: TopNavProps) {
   const navRef = useRef<HTMLElement | null>(null);
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
@@ -198,6 +213,23 @@ export function TopNav({
         data-tauri-drag-region
         className="flex h-full items-center justify-end gap-2"
       >
+        {availableUpdateVersion && onInstallUpdate && (
+          <button
+            type="button"
+            onClick={onInstallUpdate}
+            disabled={isUpdating}
+            title={`Baixar e instalar KAIJU.SYS v${availableUpdateVersion}`}
+            className="tabular-metrics inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[5px] border border-kaiju-blue/50 bg-kaiju-blue/10 px-2.5 text-[11px] font-semibold text-kaiju-blue transition-colors hover:bg-kaiju-blue/20 disabled:opacity-50"
+          >
+            {isUpdating ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <ArrowDownToLine className="h-3 w-3" />
+            )}
+            {isUpdating ? "Baixando..." : `Atualizar v${availableUpdateVersion}`}
+          </button>
+        )}
+
         <button
           type="button"
           onClick={handleThemeClick}

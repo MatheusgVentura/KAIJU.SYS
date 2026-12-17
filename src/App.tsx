@@ -43,6 +43,15 @@ interface RestorePointResult {
   lastRestorePoint: string | null;
 }
 
+interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  downloadUrl: string | null;
+  releaseUrl: string;
+  notes: string | null;
+}
+
 const PREFS_STORAGE_KEY = "kaiju-ai-prefs";
 
 interface StoredAiPrefs {
@@ -79,6 +88,8 @@ export default function App() {
   const [settingsFocusProvider, setSettingsFocusProvider] = useState<ProviderId | null>(null);
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   const [lastRestorePoint, setLastRestorePoint] = useState("Ainda não criado");
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
 
   const storedPrefs = loadStoredAiPrefs();
   const [activeProviderId, setActiveProviderId] = useState<ProviderId>(
@@ -130,6 +141,16 @@ export default function App() {
       })
       .catch(() => {
         // Preview web fora do Tauri
+      });
+
+    // Verifica silenciosamente se existe nova versão nas Releases do GitHub
+    invoke<UpdateCheckResult>("check_app_update")
+      .then((info) => {
+        if (!mounted) return;
+        setUpdateInfo(info);
+      })
+      .catch(() => {
+        // Offline ou preview web
       });
 
     return () => {
@@ -248,6 +269,29 @@ export default function App() {
     return { ok: res.execution.ok, message: res.execution.message };
   }
 
+  async function handleCheckUpdate(): Promise<UpdateCheckResult> {
+    const info = await invoke<UpdateCheckResult>("check_app_update");
+    setUpdateInfo(info);
+    return info;
+  }
+
+  async function handleInstallUpdate() {
+    if (!updateInfo?.hasUpdate) return;
+    if (!updateInfo.downloadUrl) {
+      window.open(updateInfo.releaseUrl, "_blank");
+      return;
+    }
+    setIsInstallingUpdate(true);
+    try {
+      await invoke<string>("install_app_update", {
+        downloadUrl: updateInfo.downloadUrl,
+        version: updateInfo.latestVersion,
+      });
+    } finally {
+      setIsInstallingUpdate(false);
+    }
+  }
+
   function handleSelectProvider(id: ProviderId) {
     setActiveProviderId(id);
     persistNonSecretPrefs(id, providers);
@@ -342,6 +386,11 @@ export default function App() {
         onTabChange={setActiveTab}
         theme={theme}
         onToggleTheme={handleToggleTheme}
+        availableUpdateVersion={
+          updateInfo?.hasUpdate ? updateInfo.latestVersion : null
+        }
+        isUpdating={isInstallingUpdate}
+        onInstallUpdate={() => void handleInstallUpdate()}
       />
 
       <main className="flex flex-1 flex-col overflow-hidden">
@@ -397,6 +446,13 @@ export default function App() {
             onChangePollInterval={setPollInterval}
             onChangeAutoSnapshot={setAutoSnapshot}
             onChangeMinimizeToTray={setMinimizeToTray}
+            appVersion={updateInfo?.currentVersion ?? "1.0.0"}
+            availableUpdateVersion={
+              updateInfo?.hasUpdate ? updateInfo.latestVersion : null
+            }
+            isUpdating={isInstallingUpdate}
+            onCheckUpdate={handleCheckUpdate}
+            onInstallUpdate={handleInstallUpdate}
           />
         )}
       </main>

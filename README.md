@@ -12,7 +12,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/Licen%C3%A7a-MIT-00F0FF?style=flat-square" alt="Licença MIT" /></a>
   <img src="https://img.shields.io/badge/Plataforma-Windows-0D1015?style=flat-square&logo=windows" alt="Windows" />
   <img src="https://img.shields.io/badge/Stack-Tauri%20v2%20%7C%20React%20%7C%20Rust-131820?style=flat-square" alt="Stack" />
-  <img src="https://img.shields.io/badge/Vers%C3%A3o-v0.1.0-38E8FF?style=flat-square" alt="v0.1.0" />
+  <img src="https://img.shields.io/badge/Vers%C3%A3o-v1.0.0-38E8FF?style=flat-square" alt="v1.0.0" />
 </p>
 
 ---

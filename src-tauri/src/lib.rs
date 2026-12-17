@@ -2,6 +2,7 @@ mod actions;
 mod ai;
 mod audit;
 mod telemetry;
+mod updater;
 mod vault;
 
 use actions::{ActionExecutionResult, ExecuteActionRequest, RejectActionRequest};
@@ -14,6 +15,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, State, WindowEvent};
 use telemetry::{SystemSnapshot, TelemetryState};
+use updater::UpdateCheckResult;
 use vault::ProviderVaultStatus;
 
 struct TrayBehaviorState {
@@ -29,7 +31,17 @@ struct RestorePointResult {
 
 #[tauri::command]
 fn app_info() -> &'static str {
-    "KAIJU.SYS v0.1.0"
+    concat!("KAIJU.SYS v", env!("CARGO_PKG_VERSION"))
+}
+
+#[tauri::command]
+async fn check_app_update() -> Result<UpdateCheckResult, String> {
+    updater::check_github_update().await
+}
+
+#[tauri::command]
+async fn install_app_update(download_url: String, version: String) -> Result<String, String> {
+    updater::download_and_launch_installer(download_url, version).await
 }
 
 #[tauri::command]
@@ -174,6 +186,9 @@ pub fn run() {
     });
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app);
+        }))
         .manage(Arc::new(TelemetryState::new()))
         .manage(Arc::new(AuditStore::new()))
         .manage(Arc::clone(&tray_state))
@@ -220,6 +235,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            check_app_update,
+            install_app_update,
             set_minimize_to_tray,
             get_system_snapshot,
             get_ai_vault_status,

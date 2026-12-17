@@ -22,6 +22,23 @@ pub struct AiChatRequest {
     pub include_snapshot: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProposedAction {
+    pub id: String,
+    pub action_kind: String,
+    pub title: String,
+    pub risk: String,
+    pub reversible: bool,
+    pub human_impact: String,
+    pub technical_command: String,
+    pub origin: String,
+    #[serde(default)]
+    pub params: Option<Value>,
+    #[serde(default)]
+    pub rollback_command: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiChatResponse {
@@ -29,6 +46,7 @@ pub struct AiChatResponse {
     pub latency_ms: u64,
     pub model_used: String,
     pub snapshot_attached: bool,
+    pub proposed_actions: Vec<ProposedAction>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -54,7 +72,26 @@ fn format_system_prompt(snapshot: Option<&SystemSnapshot>) -> String {
          2. Seja honesto: diga quando o PC já está saudável e evite 'otimizações placebo' que não trazem ganho real.\n\
          3. Nunca recomende desativar antivírus/segurança crítica sem aviso explícito de risco.\n\
          4. Explique em linguagem simples o 'porquê' e o ganho prático real de cada sugestão.\n\
-         5. Respostas concisas, bem organizadas em parágrafos curtos ou tópicos objetivos.",
+         5. Respostas concisas, bem organizadas em parágrafos curtos ou tópicos objetivos.\n\
+         6. AÇÕES APROVÁVEIS (Human-in-the-Loop): quando você recomendar uma otimização prática executável neste PC Windows, anexe ao final da resposta um bloco JSON delimitado por ```kaiju_action e ``` para gerar um cartão interativo onde o usuário poderá clicar em Aprovar ou Recusar (nada executa sozinho).\n\
+         Tipos de ação suportados em actionKind:\n\
+         - \"set_power_plan\": troca plano de energia. params: { \"plan\": \"high_performance\" | \"balanced\" | \"power_saver\" | \"ultimate_performance\" }, origin: \"Catálogo Rust\", reversible: true.\n\
+         - \"clean_temp_files\": limpa %TEMP% com segurança. params: {}, origin: \"Catálogo Rust\", reversible: false.\n\
+         - \"startup_disable\": remove app da inicialização HKCU\\...\\Run. params: { \"appName\": \"NomeExato\" }, origin: \"Catálogo Rust\", reversible: true.\n\
+         - \"powershell\": comando PowerShell revisável para ajustes avançados. params: { \"command\": \"...\" }, rollbackCommand: \"...\", origin: \"PowerShell\".\n\
+         Formato exato do bloco (emita somente quando fizer sentido executar algo):\n\
+         ```kaiju_action\n\
+         {\n\
+           \"actionKind\": \"set_power_plan\",\n\
+           \"title\": \"Ativar plano de energia Alto Desempenho\",\n\
+           \"risk\": \"Baixo\",\n\
+           \"reversible\": true,\n\
+           \"humanImpact\": \"Mantém o clock do processador mais estável em jogos. Seu plano atual será salvo para desfazer em 1 clique.\",\n\
+           \"technicalCommand\": \"powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c\",\n\
+           \"origin\": \"Catálogo Rust\",\n\
+           \"params\": { \"plan\": \"high_performance\" }\n\
+         }\n\
+         ```",
     );
 
     if let Some(s) = snapshot {
@@ -437,6 +474,89 @@ pub async fn test_connection(
     }
 }
 
+fn extract_proposed_actions(raw: &str) -> (String, Vec<ProposedAction>) {
+    let mut actions = Vec::new();
+    let mut cleaned = String::with_capacity(raw.len());
+    let mut rest = raw;
+    let marker = "```kaiju_action";
+    let mut counter: usize = 1;
+
+    while let Some(start_idx) = rest.find(marker) {
+        cleaned.push_str(&rest[..start_idx]);
+        let after_marker = &rest[start_idx + marker.len()..];
+        if let Some(end_idx) = after_marker.find("```") {
+            let json_block = after_marker[..end_idx].trim();
+            if let Ok(val) = serde_json::from_str::<Value>(json_block) {
+                let action_kind = val
+                    .get("actionKind")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("powershell")
+                    .to_string();
+                let title = val
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Ação recomendada")
+                    .to_string();
+                let risk = val
+                    .get("risk")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Baixo")
+                    .to_string();
+                let reversible = val
+                    .get("reversible")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(action_kind != "clean_temp_files");
+                let human_impact = val
+                    .get("humanImpact")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Otimização sugerida com base na telemetria atual do seu PC.")
+                    .to_string();
+                let technical_command = val
+                    .get("technicalCommand")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let origin = val
+                    .get("origin")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(if action_kind == "powershell" {
+                        "PowerShell"
+                    } else {
+                        "Catálogo Rust"
+                    })
+                    .to_string();
+                let params = val.get("params").cloned();
+                let rollback_command = val
+                    .get("rollbackCommand")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+
+                actions.push(ProposedAction {
+                    id: format!("prop-{}-{}", chrono::Local::now().timestamp_millis(), counter),
+                    action_kind,
+                    title,
+                    risk,
+                    reversible,
+                    human_impact,
+                    technical_command,
+                    origin,
+                    params,
+                    rollback_command,
+                });
+                counter += 1;
+            }
+            rest = &after_marker[end_idx + 3..];
+        } else {
+            cleaned.push_str(rest);
+            rest = "";
+            break;
+        }
+    }
+
+    cleaned.push_str(rest);
+    (cleaned.trim().to_string(), actions)
+}
+
 pub async fn run_chat(
     req: AiChatRequest,
     snapshot: Option<SystemSnapshot>,
@@ -445,7 +565,7 @@ pub async fn run_chat(
     let api_key = resolve_api_key(&req.provider_id, None)?;
     let system_prompt = format_system_prompt(snapshot.as_ref());
 
-    let reply = dispatch_provider(
+    let raw_reply = dispatch_provider(
         &req.provider_id,
         &req.model,
         req.base_url.as_deref(),
@@ -455,11 +575,14 @@ pub async fn run_chat(
     )
     .await?;
 
+    let (reply, proposed_actions) = extract_proposed_actions(&raw_reply);
+
     Ok(AiChatResponse {
         reply,
         latency_ms: start.elapsed().as_millis() as u64,
         model_used: req.model,
         snapshot_attached: snapshot.is_some(),
+        proposed_actions,
     })
 }
 

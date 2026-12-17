@@ -1,12 +1,24 @@
+mod actions;
 mod ai;
+mod audit;
 mod telemetry;
 mod vault;
 
+use actions::{ActionExecutionResult, ExecuteActionRequest, RejectActionRequest};
 use ai::{AiChatRequest, AiChatResponse, AiTestResult};
+use audit::{AuditLogRecord, AuditStateResponse, AuditStore};
+use serde::Serialize;
 use std::sync::Arc;
 use tauri::State;
 use telemetry::{SystemSnapshot, TelemetryState};
 use vault::ProviderVaultStatus;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RestorePointResult {
+    execution: ActionExecutionResult,
+    last_restore_point: Option<String>,
+}
 
 #[tauri::command]
 fn app_info() -> &'static str {
@@ -76,10 +88,70 @@ async fn send_ai_chat(
     ai::run_chat(req, snapshot).await
 }
 
+#[tauri::command]
+async fn get_audit_state(
+    audit_store: State<'_, Arc<AuditStore>>,
+) -> Result<AuditStateResponse, String> {
+    let store = Arc::clone(&audit_store);
+    tauri::async_runtime::spawn_blocking(move || store.get_state())
+        .await
+        .map_err(|e| format!("falha ao ler auditoria SQLite: {e}"))?
+}
+
+#[tauri::command]
+async fn execute_approved_action(
+    req: ExecuteActionRequest,
+    audit_store: State<'_, Arc<AuditStore>>,
+) -> Result<ActionExecutionResult, String> {
+    let store = Arc::clone(&audit_store);
+    tauri::async_runtime::spawn_blocking(move || actions::execute_action(&store, req))
+        .await
+        .map_err(|e| format!("falha ao executar ação: {e}"))?
+}
+
+#[tauri::command]
+async fn reject_proposed_action(
+    req: RejectActionRequest,
+    audit_store: State<'_, Arc<AuditStore>>,
+) -> Result<AuditLogRecord, String> {
+    let store = Arc::clone(&audit_store);
+    tauri::async_runtime::spawn_blocking(move || actions::record_rejected_action(&store, req))
+        .await
+        .map_err(|e| format!("falha ao registrar recusa: {e}"))?
+}
+
+#[tauri::command]
+async fn rollback_audit_entry(
+    entry_id: String,
+    audit_store: State<'_, Arc<AuditStore>>,
+) -> Result<ActionExecutionResult, String> {
+    let store = Arc::clone(&audit_store);
+    tauri::async_runtime::spawn_blocking(move || actions::rollback_action(&store, &entry_id))
+        .await
+        .map_err(|e| format!("falha ao executar rollback: {e}"))?
+}
+
+#[tauri::command]
+async fn create_windows_restore_point(
+    audit_store: State<'_, Arc<AuditStore>>,
+) -> Result<RestorePointResult, String> {
+    let store = Arc::clone(&audit_store);
+    let (execution, last_restore_point) =
+        tauri::async_runtime::spawn_blocking(move || actions::create_windows_restore_point(&store))
+            .await
+            .map_err(|e| format!("falha ao criar ponto de restauração: {e}"))??;
+
+    Ok(RestorePointResult {
+        execution,
+        last_restore_point,
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(Arc::new(TelemetryState::new()))
+        .manage(Arc::new(AuditStore::new()))
         .invoke_handler(tauri::generate_handler![
             app_info,
             get_system_snapshot,
@@ -87,7 +159,12 @@ pub fn run() {
             save_ai_key,
             test_ai_connection,
             fetch_provider_models,
-            send_ai_chat
+            send_ai_chat,
+            get_audit_state,
+            execute_approved_action,
+            reject_proposed_action,
+            rollback_audit_entry,
+            create_windows_restore_point
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar a aplicacao KAIJU.SYS");

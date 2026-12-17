@@ -20,6 +20,8 @@ pub struct AiChatRequest {
     pub base_url: Option<String>,
     pub messages: Vec<ChatMessageInput>,
     pub include_snapshot: bool,
+    #[serde(default)]
+    pub reasoning_effort: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -73,7 +75,7 @@ fn format_system_prompt(snapshot: Option<&SystemSnapshot>) -> String {
          3. Nunca recomende desativar antivírus/segurança crítica sem aviso explícito de risco.\n\
          4. Explique em linguagem simples o 'porquê' e o ganho prático real de cada sugestão.\n\
          5. Respostas concisas, bem organizadas em parágrafos curtos ou tópicos objetivos.\n\
-         6. AÇÕES APROVÁVEIS (Human-in-the-Loop): quando você recomendar uma otimização prática executável neste PC Windows, anexe ao final da resposta um bloco JSON delimitado por ```kaiju_action e ``` para gerar um cartão interativo onde o usuário poderá clicar em Aprovar ou Recusar (nada executa sozinho).\n\
+         6. AÇÕES APROVÁVEIS (Human-in-the-Loop): SEMPRE que sua análise encontrar um ponto de melhoria executável neste PC Windows (por exemplo: Disco C: acima de 80% -> sugerir limpeza de temporários `clean_temp_files`; plano de energia 'Equilibrado' em notebook/PC gamer -> sugerir `set_power_plan` com `high_performance`; app pesado na inicialização -> `startup_disable`), você DEVE anexar ao final da resposta um ou mais blocos JSON delimitados por ```kaiju_action e ``` para gerar cartões interativos onde o usuário clica em Aprovar ou Recusar (nada executa sozinho). Não apenas sugira em texto — emita o bloco ```kaiju_action sempre que houver ação prática segura!\n\
          Tipos de ação suportados em actionKind:\n\
          - \"set_power_plan\": troca plano de energia. params: { \"plan\": \"high_performance\" | \"balanced\" | \"power_saver\" | \"ultimate_performance\" }, origin: \"Catálogo Rust\", reversible: true.\n\
          - \"clean_temp_files\": limpa %TEMP% com segurança. params: {}, origin: \"Catálogo Rust\", reversible: false.\n\
@@ -184,12 +186,23 @@ fn resolve_api_key(provider_id: &str, override_key: Option<&str>) -> Result<Stri
     ))
 }
 
+fn gemini_supports_thinking(model: &str) -> bool {
+    let m = model.to_lowercase();
+    m.contains("2.5") || m.contains("3.") || m.contains("4") || m.contains("thinking")
+}
+
+fn openai_supports_reasoning_effort(model: &str) -> bool {
+    let m = model.to_lowercase();
+    m.starts_with("o1") || m.starts_with("o3") || m.starts_with("o4") || m.starts_with("gpt-5")
+}
+
 async fn call_gemini(
     client: &Client,
     api_key: &str,
     model: &str,
     system_prompt: &str,
     messages: &[ChatMessageInput],
+    reasoning_effort: Option<&str>,
 ) -> Result<String, String> {
     let url = format!(
         "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
@@ -208,15 +221,33 @@ async fn call_gemini(
         })
         .collect();
 
+    let mut gen_cfg = json!({
+        "temperature": 0.4,
+        "maxOutputTokens": 2400
+    });
+
+    if let Some(effort) = reasoning_effort {
+        if gemini_supports_thinking(model) {
+            let budget = match effort {
+                "low" => 1024,
+                "high" => 8192,
+                _ => 3072,
+            };
+            if let Some(obj) = gen_cfg.as_object_mut() {
+                obj.insert(
+                    "thinkingConfig".to_string(),
+                    json!({ "thinkingBudget": budget }),
+                );
+            }
+        }
+    }
+
     let body = json!({
         "system_instruction": {
             "parts": [{ "text": system_prompt }]
         },
         "contents": contents,
-        "generationConfig": {
-            "temperature": 0.4,
-            "maxOutputTokens": 1200
-        }
+        "generationConfig": gen_cfg
     });
 
     let resp = client
@@ -240,12 +271,22 @@ async fn call_gemini(
         return Err(format!("Google Gemini ({}): {}", status.as_u16(), detail));
     }
 
-    payload
-        .pointer("/candidates/0/content/parts/0/text")
-        .and_then(|v| v.as_str())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| "Google Gemini retornou resposta vazia.".to_string())
+    let text = payload
+        .pointer("/candidates/0/content/parts")
+        .and_then(|v| v.as_array())
+        .map(|parts| {
+            parts
+                .iter()
+                .filter(|p| !p.get("thought").and_then(|t| t.as_bool()).unwrap_or(false))
+                .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
+                .collect::<Vec<_>>()
+                .join("\n")
+                .trim()
+                .to_string()
+        })
+        .filter(|s| !s.is_empty());
+
+    text.ok_or_else(|| "Google Gemini retornou resposta vazia.".to_string())
 }
 
 async fn call_anthropic(
@@ -254,6 +295,7 @@ async fn call_anthropic(
     model: &str,
     system_prompt: &str,
     messages: &[ChatMessageInput],
+    reasoning_effort: Option<&str>,
 ) -> Result<String, String> {
     let formatted: Vec<Value> = messages
         .iter()
@@ -267,12 +309,30 @@ async fn call_anthropic(
         })
         .collect();
 
-    let body = json!({
+    let mut body = json!({
         "model": model.trim(),
-        "max_tokens": 1200,
+        "max_tokens": 2400,
         "system": system_prompt,
         "messages": formatted
     });
+
+    let m_lower = model.to_lowercase();
+    if matches!(reasoning_effort, Some("medium") | Some("high"))
+        && (m_lower.contains("3-7") || m_lower.contains("4"))
+    {
+        let budget = if reasoning_effort == Some("high") {
+            6144
+        } else {
+            2048
+        };
+        if let Some(obj) = body.as_object_mut() {
+            obj.insert("max_tokens".to_string(), json!(budget + 2048));
+            obj.insert(
+                "thinking".to_string(),
+                json!({ "type": "enabled", "budget_tokens": budget }),
+            );
+        }
+    }
 
     let resp = client
         .post("https://api.anthropic.com/v1/messages")
@@ -298,10 +358,19 @@ async fn call_anthropic(
     }
 
     payload
-        .pointer("/content/0/text")
-        .and_then(|v| v.as_str())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+        .get("content")
+        .and_then(|v| v.as_array())
+        .and_then(|blocks| {
+            let joined = blocks
+                .iter()
+                .filter(|b| b.get("type").and_then(|t| t.as_str()) == Some("text"))
+                .filter_map(|b| b.get("text").and_then(|t| t.as_str()))
+                .collect::<Vec<_>>()
+                .join("\n")
+                .trim()
+                .to_string();
+            if joined.is_empty() { None } else { Some(joined) }
+        })
         .ok_or_else(|| "Anthropic Claude retornou resposta vazia.".to_string())
 }
 
@@ -313,6 +382,7 @@ async fn call_openai_compatible(
     model: &str,
     system_prompt: &str,
     messages: &[ChatMessageInput],
+    reasoning_effort: Option<&str>,
 ) -> Result<String, String> {
     let base = endpoint_base.trim().trim_end_matches('/');
     let url = if base.ends_with("/chat/completions") {
@@ -331,11 +401,22 @@ async fn call_openai_compatible(
         formatted.push(json!({ "role": role, "content": m.content }));
     }
 
-    let body = json!({
+    let mut body = json!({
         "model": model.trim(),
-        "messages": formatted,
-        "temperature": 0.4
+        "messages": formatted
     });
+
+    if let Some(obj) = body.as_object_mut() {
+        if let Some(effort) = reasoning_effort {
+            if openai_supports_reasoning_effort(model) {
+                obj.insert("reasoning_effort".to_string(), json!(effort));
+            } else {
+                obj.insert("temperature".to_string(), json!(0.4));
+            }
+        } else {
+            obj.insert("temperature".to_string(), json!(0.4));
+        }
+    }
 
     let mut req = client.post(&url).json(&body);
     if !api_key.trim().is_empty() {
@@ -376,11 +457,32 @@ async fn dispatch_provider(
     api_key: &str,
     system_prompt: &str,
     messages: &[ChatMessageInput],
+    reasoning_effort: Option<&str>,
 ) -> Result<String, String> {
     let client = build_http_client()?;
     match provider_id {
-        "gemini" => call_gemini(&client, api_key, model, system_prompt, messages).await,
-        "claude" => call_anthropic(&client, api_key, model, system_prompt, messages).await,
+        "gemini" => {
+            call_gemini(
+                &client,
+                api_key,
+                model,
+                system_prompt,
+                messages,
+                reasoning_effort,
+            )
+            .await
+        }
+        "claude" => {
+            call_anthropic(
+                &client,
+                api_key,
+                model,
+                system_prompt,
+                messages,
+                reasoning_effort,
+            )
+            .await
+        }
         "openai" => {
             call_openai_compatible(
                 &client,
@@ -390,6 +492,7 @@ async fn dispatch_provider(
                 model,
                 system_prompt,
                 messages,
+                reasoning_effort,
             )
             .await
         }
@@ -402,6 +505,7 @@ async fn dispatch_provider(
                 model,
                 system_prompt,
                 messages,
+                reasoning_effort,
             )
             .await
         }
@@ -418,6 +522,7 @@ async fn dispatch_provider(
                 model,
                 system_prompt,
                 messages,
+                reasoning_effort,
             )
             .await
         }
@@ -455,6 +560,7 @@ pub async fn test_connection(
         &api_key,
         "Responda apenas OK.",
         &ping,
+        None,
     )
     .await
     {
@@ -572,6 +678,7 @@ pub async fn run_chat(
         &api_key,
         &system_prompt,
         &req.messages,
+        req.reasoning_effort.as_deref(),
     )
     .await?;
 

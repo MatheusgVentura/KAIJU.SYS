@@ -27,7 +27,11 @@ import {
 import { ActionProposalCard } from "../components/ui/ActionProposalCard";
 import { KaijuLogoMark } from "../components/ui/KaijuLogoMark";
 import { KaijuMouthPanel } from "../components/ui/KaijuMouthPanel";
-import { ModelPickerPopover } from "../components/ui/ModelPickerPopover";
+import { MarkdownMessage } from "../components/ui/MarkdownMessage";
+import {
+  ModelPickerPopover,
+  type ReasoningEffort,
+} from "../components/ui/ModelPickerPopover";
 import type {
   AiProviderConfig,
   AuditEntry,
@@ -174,6 +178,19 @@ export function AiSpecialistView({
     }),
   );
   const [isBusy, setIsBusy] = useState(false);
+  const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>(
+    () => {
+      const saved = window.localStorage.getItem("kaiju-reasoning-effort");
+      return saved === "low" || saved === "medium" || saved === "high"
+        ? saved
+        : "medium";
+    },
+  );
+
+  function handleChangeEffort(next: ReasoningEffort) {
+    setReasoningEffort(next);
+    window.localStorage.setItem("kaiju-reasoning-effort", next);
+  }
 
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const timersRef = useRef<number[]>([]);
@@ -443,6 +460,7 @@ export function AiSpecialistView({
           baseUrl: activeProvider.baseUrl ?? null,
           messages: historyPayload,
           includeSnapshot: autoSnapshot,
+          reasoningEffort,
         },
       });
 
@@ -1069,12 +1087,10 @@ export function AiSpecialistView({
                       </div>
                     ) : (
                       msg.content && (
-                        <div className="text-[14px] leading-[1.68] whitespace-pre-line text-ink-primary/95">
-                          {msg.content}
-                          {msg.isStreaming && (
-                            <span className="ml-1 inline-block h-3.5 w-[2px] animate-pulse bg-kaiju-blue align-middle" />
-                          )}
-                        </div>
+                        <MarkdownMessage
+                          content={msg.content}
+                          isStreaming={msg.isStreaming}
+                        />
                       )
                     )}
 
@@ -1189,6 +1205,8 @@ export function AiSpecialistView({
                   <ModelPickerPopover
                     providers={providers}
                     activeProvider={activeProvider}
+                    reasoningEffort={reasoningEffort}
+                    onChangeEffort={handleChangeEffort}
                     onSelectProviderModel={onSelectProviderModel}
                     onUpdateProviderModels={onUpdateProviderModels}
                     onManageKeys={onGoToSettings}

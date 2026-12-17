@@ -11,9 +11,19 @@ import {
 } from "lucide-react";
 import type { AiProviderConfig, ProviderId } from "../../types/system";
 
+export type ReasoningEffort = "low" | "medium" | "high";
+
+const EFFORT_OPTIONS: { id: ReasoningEffort; label: string }[] = [
+  { id: "low", label: "Baixo" },
+  { id: "medium", label: "Médio" },
+  { id: "high", label: "Alto" },
+];
+
 interface ModelPickerPopoverProps {
   providers: AiProviderConfig[];
   activeProvider: AiProviderConfig;
+  reasoningEffort: ReasoningEffort;
+  onChangeEffort: (effort: ReasoningEffort) => void;
   onSelectProviderModel: (providerId: ProviderId, model: string) => void;
   onUpdateProviderModels: (providerId: ProviderId, models: string[]) => void;
   onManageKeys: (providerId?: ProviderId) => void;
@@ -27,6 +37,8 @@ interface ModelPickerPopoverProps {
 export function ModelPickerPopover({
   providers,
   activeProvider,
+  reasoningEffort,
+  onChangeEffort,
   onSelectProviderModel,
   onUpdateProviderModels,
   onManageKeys,
@@ -102,6 +114,9 @@ export function ModelPickerPopover({
         <Sparkles className="h-3 w-3 text-kaiju-blue" />
         <span className="max-w-[190px] truncate font-medium text-ink-primary">
           {activeProvider.defaultModel}
+        </span>
+        <span className="text-[10px] text-ink-tertiary">
+          {EFFORT_OPTIONS.find((e) => e.id === reasoningEffort)?.label}
         </span>
         {!activeProvider.connected && activeProvider.id !== "custom" && (
           <span className="text-[10px] text-signal-warn">• sem chave</span>
@@ -260,7 +275,7 @@ export function ModelPickerPopover({
                 </button>
               </div>
             ) : (
-              <div className="max-h-[260px] space-y-0.5 overflow-y-auto p-1.5">
+              <div className="max-h-[210px] space-y-0.5 overflow-y-auto p-1.5">
                 {focusedProvider.availableModels.map((model) => {
                   const isCurrent =
                     focusedProvider.id === activeProvider.id &&
@@ -288,6 +303,32 @@ export function ModelPickerPopover({
                 })}
               </div>
             )}
+
+            {/* Controle de Nível de Raciocínio (Effort: Baixo / Médio / Alto) */}
+            <div className="border-t border-hairline px-3 py-2.5">
+              <span className="tabular-metrics mb-2 block text-[9px] font-bold tracking-[0.14em] text-ink-tertiary uppercase">
+                Esforço de raciocínio
+              </span>
+              <div className="grid grid-cols-3 gap-1 rounded-[6px] border border-hairline bg-canvas p-0.5">
+                {EFFORT_OPTIONS.map((opt) => {
+                  const selected = reasoningEffort === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangeEffort(opt.id)}
+                      className={`cursor-pointer rounded-[4px] py-1 text-[11px] transition-colors ${
+                        selected
+                          ? "bg-elevated font-semibold text-kaiju-blue"
+                          : "text-ink-secondary hover:text-ink-primary"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
       )}

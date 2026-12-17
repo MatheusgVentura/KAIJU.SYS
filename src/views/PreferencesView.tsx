@@ -111,9 +111,28 @@ export function PreferencesView({
     }
   }
 
-  async function handleFetchModels() {
+  const hasUsableKey =
+    activeProvider.id === "custom" ||
+    activeProvider.connected ||
+    (keyDraft.trim().length > 0 && !keyDraft.includes("•"));
+
+  async function handleFetchModels(silent = false) {
+    if (!hasUsableKey) {
+      if (!silent) {
+        setFeedback({
+          text: `Cole sua chave de API de ${activeProvider.name} ao lado primeiro para buscar os modelos disponíveis.`,
+          isError: true,
+        });
+      }
+      return;
+    }
+
     setIsFetchingModels(true);
-    setFeedback({ text: `Buscando modelos mais recentes de ${activeProvider.name}...` });
+    if (!silent) {
+      setFeedback({
+        text: `Buscando modelos mais recentes de ${activeProvider.name}...`,
+      });
+    }
     try {
       const models = await invoke<string[]>("fetch_provider_models", {
         providerId: activeProvider.id,
@@ -122,24 +141,30 @@ export function PreferencesView({
           keyDraft.trim() && !keyDraft.includes("•") ? keyDraft.trim() : null,
       });
       if (models.length === 0) {
-        setFeedback({
-          text: "Nenhum modelo retornado pela API para esta chave.",
-          isError: true,
-        });
+        if (!silent) {
+          setFeedback({
+            text: "Nenhum modelo retornado pela API para esta chave.",
+            isError: true,
+          });
+        }
       } else {
         onUpdateProviderModels(activeProvider.id, models);
         if (!models.includes(modelDraft)) {
           setModelDraft(models[0]);
         }
-        setFeedback({
-          text: `${models.length} modelos atualizados direto da API de ${activeProvider.name}.`,
-        });
+        if (!silent) {
+          setFeedback({
+            text: `${models.length} modelos atualizados direto da API de ${activeProvider.name}.`,
+          });
+        }
       }
     } catch (err) {
-      setFeedback({
-        text: err instanceof Error ? err.message : String(err),
-        isError: true,
-      });
+      if (!silent) {
+        setFeedback({
+          text: err instanceof Error ? err.message : String(err),
+          isError: true,
+        });
+      }
     } finally {
       setIsFetchingModels(false);
     }
@@ -148,6 +173,8 @@ export function PreferencesView({
   async function handleSave() {
     setIsSaving(true);
     setFeedback(null);
+    const hasNewKey =
+      keyDraft.trim().length > 0 && !keyDraft.includes("•");
     try {
       await onSaveProvider(
         activeProvider.id,
@@ -158,6 +185,9 @@ export function PreferencesView({
       setFeedback({
         text: "Salvo com segurança no Windows Credential Manager.",
       });
+      if (hasNewKey || activeProvider.connected || activeProvider.id === "custom") {
+        void handleFetchModels(true);
+      }
     } catch (err) {
       setFeedback({
         text: err instanceof Error ? err.message : String(err),
@@ -265,25 +295,26 @@ export function PreferencesView({
               ))}
             </select>
 
-            {/* Modelo (selecionável da API ou digitável livremente) */}
-            <div className="relative md:col-span-3">
-              <input
-                aria-label="Modelo de IA"
-                list={`models-${activeProvider.id}`}
-                value={modelDraft}
-                onChange={(e) => {
-                  setModelDraft(e.target.value);
-                  setFeedback(null);
-                }}
-                placeholder="ID do modelo..."
-                className="tabular-metrics h-10 w-full rounded-[6px] border border-hairline bg-surface px-3 text-xs text-ink-primary placeholder:text-ink-tertiary focus:border-kaiju-blue focus:outline-none"
-              />
-              <datalist id={`models-${activeProvider.id}`}>
-                {activeProvider.availableModels.map((model) => (
-                  <option key={model} value={model} />
-                ))}
-              </datalist>
-            </div>
+            {/* Modelo (seletor fechado — apenas escolha) */}
+            <select
+              aria-label="Modelo de IA"
+              value={
+                activeProvider.availableModels.includes(modelDraft)
+                  ? modelDraft
+                  : activeProvider.availableModels[0] ?? modelDraft
+              }
+              onChange={(e) => {
+                setModelDraft(e.target.value);
+                setFeedback(null);
+              }}
+              className="tabular-metrics h-10 rounded-[6px] border border-hairline bg-surface px-3 text-xs text-ink-primary focus:border-kaiju-blue focus:outline-none md:col-span-3"
+            >
+              {activeProvider.availableModels.map((model) => (
+                <option key={model} value={model} className="bg-surface">
+                  {model}
+                </option>
+              ))}
+            </select>
 
             {/* Chave API */}
             <div className="flex h-10 items-center justify-between rounded-[6px] border border-hairline bg-surface px-3.5 focus-within:border-kaiju-blue md:col-span-4">
@@ -350,8 +381,13 @@ export function PreferencesView({
             <div className="flex items-center gap-4">
               <button
                 type="button"
-                onClick={handleFetchModels}
+                onClick={() => void handleFetchModels(false)}
                 disabled={isFetchingModels}
+                title={
+                  hasUsableKey
+                    ? "Buscar lista atualizada de modelos na API do provedor"
+                    : "Cole sua chave de API acima primeiro para buscar os modelos"
+                }
                 className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-kaiju-blue disabled:opacity-50"
               >
                 <RefreshCw

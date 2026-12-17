@@ -10,6 +10,43 @@ use std::os::windows::process::CommandExt;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+#[cfg(target_os = "windows")]
+#[repr(C)]
+#[derive(Copy, Clone, Default)]
+struct FileTime {
+    low: u32,
+    high: u32,
+}
+
+#[cfg(target_os = "windows")]
+impl FileTime {
+    fn as_u64(self) -> u64 {
+        ((self.high as u64) << 32) | (self.low as u64)
+    }
+}
+
+#[cfg(target_os = "windows")]
+extern "system" {
+    fn GetSystemTimes(
+        lp_idle_time: *mut FileTime,
+        lp_kernel_time: *mut FileTime,
+        lp_user_time: *mut FileTime,
+    ) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+fn read_windows_system_times() -> Option<(u64, u64, u64)> {
+    let mut idle = FileTime::default();
+    let mut kernel = FileTime::default();
+    let mut user = FileTime::default();
+    let ok = unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) };
+    if ok != 0 {
+        Some((idle.as_u64(), kernel.as_u64(), user.as_u64()))
+    } else {
+        None
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CpuSnapshot {
@@ -88,6 +125,7 @@ pub struct TelemetryState {
     sys: Mutex<System>,
     disks: Mutex<Disks>,
     components: Mutex<Option<Components>>,
+    prev_cpu_times: Mutex<Option<(u64, u64, u64)>>,
     slow: Mutex<CachedSlowMetrics>,
 }
 
@@ -95,10 +133,16 @@ impl TelemetryState {
     pub fn new() -> Self {
         // IMPORTANTE: não inicializar `Components` aqui (main thread), pois no Windows
         // ele inicia COM em modo MTA e conflita com `OleInitialize` (STA) da janela Tauri.
+        #[cfg(target_os = "windows")]
+        let initial_cpu_times = read_windows_system_times();
+        #[cfg(not(target_os = "windows"))]
+        let initial_cpu_times = None;
+
         Self {
             sys: Mutex::new(System::new()),
             disks: Mutex::new(Disks::new()),
             components: Mutex::new(None),
+            prev_cpu_times: Mutex::new(initial_cpu_times),
             slow: Mutex::new(CachedSlowMetrics {
                 last_power_check: None,
                 power_plan: "Equilibrado".to_string(),
@@ -132,7 +176,9 @@ impl TelemetryState {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "Processador Windows".to_string());
 
-        let cpu_usage = sys.global_cpu_usage().clamp(0.0, 100.0).round() as u8;
+        let cpu_usage = self
+            .measure_windows_cpu_percent()
+            .unwrap_or_else(|| sys.global_cpu_usage().clamp(0.0, 100.0).round() as u8);
         let avg_freq_mhz = if cpus.is_empty() {
             0.0
         } else {
@@ -326,6 +372,42 @@ impl TelemetryState {
             top_processes,
         }
     }
+
+    fn measure_windows_cpu_percent(&self) -> Option<u8> {
+        #[cfg(target_os = "windows")]
+        {
+            let now = read_windows_system_times()?;
+            let mut prev_guard = self
+                .prev_cpu_times
+                .lock()
+                .expect("telemetry cpu_times mutex poisoned");
+            let prev = match *prev_guard {
+                Some(p) => p,
+                None => {
+                    *prev_guard = Some(now);
+                    return None;
+                }
+            };
+            *prev_guard = Some(now);
+
+            let idle_delta = now.0.saturating_sub(prev.0);
+            let kernel_delta = now.1.saturating_sub(prev.1);
+            let user_delta = now.2.saturating_sub(prev.2);
+            let total = kernel_delta.saturating_add(user_delta);
+            if total == 0 {
+                return Some(0);
+            }
+            let busy = total.saturating_sub(idle_delta);
+            let pct = ((busy as f64 / total as f64) * 100.0)
+                .clamp(0.0, 100.0)
+                .round() as u8;
+            Some(pct)
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            None
+        }
+    }
 }
 
 fn prettify_process_name(raw: &str) -> String {
@@ -400,8 +482,14 @@ fn query_nvidia_gpu() -> Option<GpuSnapshot> {
     }
 
     let name = parts[0].to_string();
-    let usage_percent = parts[1].parse::<f32>().ok().map(|v| v.clamp(0.0, 100.0).round() as u8);
-    let temperature_c = parts[2].parse::<u32>().ok();
+    let usage_percent = parts[1]
+        .parse::<f32>()
+        .ok()
+        .map(|v| v.clamp(0.0, 100.0).round() as u8);
+    let temperature_c = parts[2]
+        .parse::<f32>()
+        .ok()
+        .map(|v| v.round() as u32);
     let vram_used_gb = parts[3]
         .parse::<f32>()
         .ok()

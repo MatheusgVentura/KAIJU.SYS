@@ -205,6 +205,19 @@ export default function App() {
     persistNonSecretPrefs(id, providers);
   }
 
+  function handleUpdateProviderModels(id: ProviderId, models: string[]) {
+    setProviders((prev) =>
+      prev.map((p) =>
+        p.id === id
+          ? {
+              ...p,
+              availableModels: models,
+            }
+          : p,
+      ),
+    );
+  }
+
   async function handleSaveProvider(
     id: ProviderId,
     key: string,
@@ -286,6 +299,7 @@ export default function App() {
             autoSnapshot={autoSnapshot}
             onSelectProvider={handleSelectProvider}
             onSaveProvider={handleSaveProvider}
+            onUpdateProviderModels={handleUpdateProviderModels}
             onChangeDefaultViewMode={setViewMode}
             onChangePollInterval={setPollInterval}
             onChangeAutoSnapshot={setAutoSnapshot}

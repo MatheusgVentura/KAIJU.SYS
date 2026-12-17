@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { RefreshCw } from "lucide-react";
 import { IndustrialSwitch } from "../components/ui/IndustrialSwitch";
 import { SectionRule } from "../components/ui/SectionRule";
 import type {
@@ -28,6 +29,7 @@ interface PreferencesViewProps {
     model: string,
     baseUrl?: string,
   ) => Promise<void>;
+  onUpdateProviderModels: (id: ProviderId, models: string[]) => void;
   onChangeDefaultViewMode: (mode: ViewMode) => void;
   onChangePollInterval: (next: PollIntervalLabel) => void;
   onChangeAutoSnapshot: (next: boolean) => void;
@@ -43,6 +45,7 @@ export function PreferencesView({
   autoSnapshot,
   onSelectProvider,
   onSaveProvider,
+  onUpdateProviderModels,
   onChangeDefaultViewMode,
   onChangePollInterval,
   onChangeAutoSnapshot,
@@ -55,6 +58,7 @@ export function PreferencesView({
   const [baseUrlDraft, setBaseUrlDraft] = useState(activeProvider.baseUrl ?? "");
   const [showKey, setShowKey] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isFetchingModels, setIsFetchingModels] = useState(false);
   const [testState, setTestState] = useState<"idle" | "testing" | "ok" | "error">("idle");
   const [feedback, setFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
 
@@ -104,6 +108,40 @@ export function PreferencesView({
         text: err instanceof Error ? err.message : String(err),
         isError: true,
       });
+    }
+  }
+
+  async function handleFetchModels() {
+    setIsFetchingModels(true);
+    setFeedback({ text: `Buscando modelos mais recentes de ${activeProvider.name}...` });
+    try {
+      const models = await invoke<string[]>("fetch_provider_models", {
+        providerId: activeProvider.id,
+        baseUrl: baseUrlDraft || null,
+        apiKeyOverride:
+          keyDraft.trim() && !keyDraft.includes("•") ? keyDraft.trim() : null,
+      });
+      if (models.length === 0) {
+        setFeedback({
+          text: "Nenhum modelo retornado pela API para esta chave.",
+          isError: true,
+        });
+      } else {
+        onUpdateProviderModels(activeProvider.id, models);
+        if (!models.includes(modelDraft)) {
+          setModelDraft(models[0]);
+        }
+        setFeedback({
+          text: `${models.length} modelos atualizados direto da API de ${activeProvider.name}.`,
+        });
+      }
+    } catch (err) {
+      setFeedback({
+        text: err instanceof Error ? err.message : String(err),
+        isError: true,
+      });
+    } finally {
+      setIsFetchingModels(false);
     }
   }
 
@@ -227,22 +265,25 @@ export function PreferencesView({
               ))}
             </select>
 
-            {/* Modelo */}
-            <select
-              aria-label="Modelo de IA"
-              value={modelDraft}
-              onChange={(e) => {
-                setModelDraft(e.target.value);
-                setFeedback(null);
-              }}
-              className="tabular-metrics h-10 rounded-[6px] border border-hairline bg-surface px-3.5 text-xs text-ink-primary focus:border-kaiju-blue focus:outline-none md:col-span-3"
-            >
-              {activeProvider.availableModels.map((model) => (
-                <option key={model} value={model} className="bg-surface">
-                  {model}
-                </option>
-              ))}
-            </select>
+            {/* Modelo (selecionável da API ou digitável livremente) */}
+            <div className="relative md:col-span-3">
+              <input
+                aria-label="Modelo de IA"
+                list={`models-${activeProvider.id}`}
+                value={modelDraft}
+                onChange={(e) => {
+                  setModelDraft(e.target.value);
+                  setFeedback(null);
+                }}
+                placeholder="ID do modelo..."
+                className="tabular-metrics h-10 w-full rounded-[6px] border border-hairline bg-surface px-3 text-xs text-ink-primary placeholder:text-ink-tertiary focus:border-kaiju-blue focus:outline-none"
+              />
+              <datalist id={`models-${activeProvider.id}`}>
+                {activeProvider.availableModels.map((model) => (
+                  <option key={model} value={model} />
+                ))}
+              </datalist>
+            </div>
 
             {/* Chave API */}
             <div className="flex h-10 items-center justify-between rounded-[6px] border border-hairline bg-surface px-3.5 focus-within:border-kaiju-blue md:col-span-4">
@@ -306,14 +347,28 @@ export function PreferencesView({
                   "Suas chaves ficam salvas no Cofre de Credenciais do Windows, nunca em texto puro."}
             </span>
 
-            <button
-              type="button"
-              onClick={handleTestConnection}
-              disabled={testState === "testing"}
-              className="cursor-pointer text-xs font-medium text-ink-secondary transition-colors hover:text-kaiju-blue disabled:opacity-50"
-            >
-              {testState === "testing" ? "Testando..." : "Testar conexão"}
-            </button>
+            <div className="flex items-center gap-4">
+              <button
+                type="button"
+                onClick={handleFetchModels}
+                disabled={isFetchingModels}
+                className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-kaiju-blue disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${isFetchingModels ? "animate-spin" : ""}`}
+                />
+                {isFetchingModels ? "Buscando..." : "Atualizar modelos"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleTestConnection}
+                disabled={testState === "testing"}
+                className="cursor-pointer text-xs font-medium text-ink-secondary transition-colors hover:text-kaiju-blue disabled:opacity-50"
+              >
+                {testState === "testing" ? "Testando..." : "Testar conexão"}
+              </button>
+            </div>
           </div>
         </section>
 

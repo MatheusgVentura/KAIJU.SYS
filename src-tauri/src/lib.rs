@@ -51,6 +51,15 @@ async fn test_ai_connection(
 }
 
 #[tauri::command]
+async fn fetch_provider_models(
+    provider_id: String,
+    base_url: Option<String>,
+    api_key_override: Option<String>,
+) -> Result<Vec<String>, String> {
+    ai::fetch_models(provider_id, base_url, api_key_override).await
+}
+
+#[tauri::command]
 async fn send_ai_chat(
     req: AiChatRequest,
     state: State<'_, Arc<TelemetryState>>,
@@ -77,6 +86,7 @@ pub fn run() {
             get_ai_vault_status,
             save_ai_key,
             test_ai_connection,
+            fetch_provider_models,
             send_ai_chat
         ])
         .run(tauri::generate_context!())

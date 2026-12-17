@@ -462,3 +462,151 @@ pub async fn run_chat(
         snapshot_attached: snapshot.is_some(),
     })
 }
+
+pub async fn fetch_models(
+    provider_id: String,
+    base_url: Option<String>,
+    api_key_override: Option<String>,
+) -> Result<Vec<String>, String> {
+    let api_key = resolve_api_key(&provider_id, api_key_override.as_deref())?;
+    let client = build_http_client()?;
+
+    match provider_id.as_str() {
+        "gemini" => {
+            let url = format!(
+                "https://generativelanguage.googleapis.com/v1beta/models?key={}&pageSize=100",
+                api_key.trim()
+            );
+            let resp = client
+                .get(&url)
+                .send()
+                .await
+                .map_err(|e| format!("Erro ao listar modelos do Gemini: {e}"))?;
+            let status = resp.status();
+            let payload: Value = resp
+                .json()
+                .await
+                .map_err(|e| format!("Resposta inválida do Gemini: {e}"))?;
+            if !status.is_success() {
+                let msg = payload
+                    .pointer("/error/message")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Chave inválida ao listar modelos.");
+                return Err(format!("Google Gemini ({}): {}", status.as_u16(), msg));
+            }
+            let mut models: Vec<String> = payload
+                .get("models")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter(|m| {
+                            m.get("supportedGenerationMethods")
+                                .and_then(|s| s.as_array())
+                                .map(|methods| {
+                                    methods
+                                        .iter()
+                                        .any(|x| x.as_str() == Some("generateContent"))
+                                })
+                                .unwrap_or(false)
+                        })
+                        .filter_map(|m| m.get("name").and_then(|n| n.as_str()))
+                        .map(|n| n.strip_prefix("models/").unwrap_or(n).to_string())
+                        .filter(|n| n.starts_with("gemini"))
+                        .collect()
+                })
+                .unwrap_or_default();
+            models.sort();
+            models.reverse();
+            Ok(models)
+        }
+        "claude" => {
+            let resp = client
+                .get("https://api.anthropic.com/v1/models?limit=50")
+                .header("x-api-key", api_key.trim())
+                .header("anthropic-version", "2023-06-01")
+                .send()
+                .await
+                .map_err(|e| format!("Erro ao listar modelos do Claude: {e}"))?;
+            let status = resp.status();
+            let payload: Value = resp
+                .json()
+                .await
+                .map_err(|e| format!("Resposta inválida do Claude: {e}"))?;
+            if !status.is_success() {
+                let msg = payload
+                    .pointer("/error/message")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Chave inválida ao listar modelos.");
+                return Err(format!("Anthropic Claude ({}): {}", status.as_u16(), msg));
+            }
+            let models: Vec<String> = payload
+                .get("data")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|m| m.get("id").and_then(|id| id.as_str()))
+                        .map(String::from)
+                        .collect()
+                })
+                .unwrap_or_default();
+            Ok(models)
+        }
+        "openai" | "grok" | "custom" => {
+            let base = match provider_id.as_str() {
+                "openai" => "https://api.openai.com/v1",
+                "grok" => "https://api.x.ai/v1",
+                _ => base_url
+                    .as_deref()
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("http://localhost:11434/v1"),
+            };
+            let url = format!("{}/models", base.trim_end_matches('/'));
+            let mut req = client.get(&url);
+            if !api_key.trim().is_empty() {
+                req = req.bearer_auth(api_key.trim());
+            }
+            let resp = req
+                .send()
+                .await
+                .map_err(|e| format!("Erro ao listar modelos de {provider_id}: {e}"))?;
+            let status = resp.status();
+            let payload: Value = resp
+                .json()
+                .await
+                .map_err(|e| format!("Resposta inválida ao listar modelos: {e}"))?;
+            if !status.is_success() {
+                let msg = payload
+                    .pointer("/error/message")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Falha ao consultar modelos.");
+                return Err(format!("{} ({}): {}", provider_id, status.as_u16(), msg));
+            }
+            let mut models: Vec<String> = payload
+                .get("data")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|m| m.get("id").and_then(|id| id.as_str()))
+                        .filter(|id| {
+                            if provider_id == "openai" {
+                                id.starts_with("gpt-")
+                                    || id.starts_with("o1")
+                                    || id.starts_with("o3")
+                                    || id.starts_with("o4")
+                                    || id.starts_with("chatgpt-")
+                            } else {
+                                true
+                            }
+                        })
+                        .map(String::from)
+                        .collect()
+                })
+                .unwrap_or_default();
+            models.sort();
+            models.reverse();
+            Ok(models)
+        }
+        other => Err(format!("Provedor desconhecido: {other}")),
+    }
+}

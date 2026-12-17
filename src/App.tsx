@@ -1,17 +1,16 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
+import { invoke } from "@tauri-apps/api/core";
 import { TopNav, type ThemeMode } from "./components/layout/TopNav";
 import {
   GUIDED_ACTIONS,
   INITIAL_AUDIT_ENTRIES,
-  INITIAL_PROPOSAL,
   INITIAL_PROVIDERS,
 } from "./data/mockSystem";
 import { useSystemTelemetry } from "./hooks/useSystemTelemetry";
 import type {
   AiProviderConfig,
   AuditEntry,
-  OptimizationProposal,
   PollIntervalLabel,
   ProviderId,
   TabId,
@@ -22,6 +21,29 @@ import { AuditView } from "./views/AuditView";
 import { HealthView } from "./views/HealthView";
 import { PreferencesView } from "./views/PreferencesView";
 
+interface ProviderVaultStatus {
+  providerId: string;
+  hasKey: boolean;
+  maskedKey: string;
+}
+
+const PREFS_STORAGE_KEY = "kaiju-ai-prefs";
+
+interface StoredAiPrefs {
+  activeProviderId: ProviderId;
+  models: Partial<Record<ProviderId, string>>;
+  customBaseUrl?: string;
+}
+
+function loadStoredAiPrefs(): StoredAiPrefs | null {
+  try {
+    const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as StoredAiPrefs) : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>("health");
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -30,17 +52,56 @@ export default function App() {
   });
   const [viewMode, setViewMode] = useState<ViewMode>("simple");
   const [pollInterval, setPollInterval] = useState<PollIntervalLabel>("1.0s");
-  const [powerPlanOverride, setPowerPlanOverride] = useState<string | null>(null);
+  const [autoSnapshot, setAutoSnapshot] = useState(true);
   const telemetry = useSystemTelemetry(pollInterval);
+
   const [guidedPrompt, setGuidedPrompt] = useState<string | undefined>(undefined);
-  const [proposal, setProposal] = useState<OptimizationProposal>(INITIAL_PROPOSAL);
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>(INITIAL_AUDIT_ENTRIES);
   const [lastRestorePoint, setLastRestorePoint] = useState("Hoje, 19:40");
-  const [providers, setProviders] = useState<AiProviderConfig[]>(INITIAL_PROVIDERS);
-  const [activeProviderId, setActiveProviderId] = useState<ProviderId>("gemini");
+
+  const storedPrefs = loadStoredAiPrefs();
+  const [activeProviderId, setActiveProviderId] = useState<ProviderId>(
+    storedPrefs?.activeProviderId ?? "gemini",
+  );
+  const [providers, setProviders] = useState<AiProviderConfig[]>(() =>
+    INITIAL_PROVIDERS.map((p) => ({
+      ...p,
+      defaultModel: storedPrefs?.models?.[p.id] ?? p.defaultModel,
+      baseUrl:
+        p.id === "custom" && storedPrefs?.customBaseUrl
+          ? storedPrefs.customBaseUrl
+          : p.baseUrl,
+    })),
+  );
 
   const activeProvider =
     providers.find((p) => p.id === activeProviderId) ?? providers[0];
+
+  // Carrega status real das chaves salvas no Windows Credential Manager
+  useEffect(() => {
+    let mounted = true;
+    invoke<ProviderVaultStatus[]>("get_ai_vault_status")
+      .then((statuses) => {
+        if (!mounted) return;
+        setProviders((prev) =>
+          prev.map((p) => {
+            const match = statuses.find((s) => s.providerId === p.id);
+            if (!match) return p;
+            return {
+              ...p,
+              connected: match.hasKey,
+              maskedKey: match.maskedKey,
+            };
+          }),
+        );
+      })
+      .catch(() => {
+        // Preview web fora do Tauri
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -48,6 +109,24 @@ export default function App() {
     root.classList.toggle("dark", theme === "dark");
     window.localStorage.setItem("kaiju-theme", theme);
   }, [theme]);
+
+  function persistNonSecretPrefs(
+    nextActiveId: ProviderId,
+    nextProviders: AiProviderConfig[],
+  ) {
+    const models: Partial<Record<ProviderId, string>> = {};
+    let customBaseUrl: string | undefined;
+    for (const p of nextProviders) {
+      models[p.id] = p.defaultModel;
+      if (p.id === "custom") customBaseUrl = p.baseUrl;
+    }
+    const payload: StoredAiPrefs = {
+      activeProviderId: nextActiveId,
+      models,
+      customBaseUrl,
+    };
+    window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(payload));
+  }
 
   function handleToggleTheme(origin: { x: number; y: number }) {
     const nextTheme: ThemeMode = theme === "dark" ? "light" : "dark";
@@ -98,65 +177,18 @@ export default function App() {
     setActiveTab("ai");
   }
 
-  function handleApproveProposal() {
-    const now = new Date().toLocaleTimeString("pt-BR", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    setProposal((prev) => ({ ...prev, status: "approved" }));
-    setPowerPlanOverride(proposal.afterState);
-
-    const entry: AuditEntry = {
-      id: `log-prop-${Date.now()}`,
-      time: now,
-      title: proposal.title,
-      summary: `Antes: ${proposal.beforeState} → Depois: ${proposal.afterState}`,
-      origin: proposal.origin,
-      status: "Aplicada",
-      reversible: proposal.reversible,
-      command: proposal.technicalCommand,
-      stdout: "Esquema de energia alterado com sucesso (exit code 0)",
-      rollbackNote: `Snapshot salvo em SQLite local. Ao clicar em Desfazer, o Windows retorna imediatamente ao plano ${proposal.beforeState}.`,
-    };
-    setAuditEntries((prev) => [entry, ...prev]);
-  }
-
-  function handleDeclineProposal() {
-    const now = new Date().toLocaleTimeString("pt-BR", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    setProposal((prev) => ({ ...prev, status: "declined" }));
-    const entry: AuditEntry = {
-      id: `log-dec-${Date.now()}`,
-      time: now,
-      title: proposal.title,
-      summary: "Cancelado manualmente pelo usuário",
-      origin: proposal.origin,
-      status: "Recusada",
-      reversible: false,
-      command: proposal.technicalCommand,
-      stdout: "Acao recusada pelo usuario antes da execucao.",
-      rollbackNote: "Nenhuma alteração foi aplicada ao sistema operacional.",
-    };
-    setAuditEntries((prev) => [entry, ...prev]);
-  }
-
   function handleRevertEntry(id: string) {
     setAuditEntries((prev) =>
-      prev.map((entry) => {
-        if (entry.id !== id) return entry;
-        if (entry.title === proposal.title) {
-          setPowerPlanOverride(proposal.beforeState);
-          setProposal((p) => ({ ...p, status: "reverted" }));
-        }
-        return {
-          ...entry,
-          status: "Revertida",
-          reversible: false,
-          summary: `${entry.summary} • Revertida com sucesso`,
-        };
-      }),
+      prev.map((entry) =>
+        entry.id === id
+          ? {
+              ...entry,
+              status: "Revertida",
+              reversible: false,
+              summary: `${entry.summary} • Revertida com sucesso`,
+            }
+          : entry,
+      ),
     );
   }
 
@@ -168,26 +200,41 @@ export default function App() {
     setLastRestorePoint(`Hoje, ${now}`);
   }
 
-  function handleSaveProvider(
+  function handleSelectProvider(id: ProviderId) {
+    setActiveProviderId(id);
+    persistNonSecretPrefs(id, providers);
+  }
+
+  async function handleSaveProvider(
     id: ProviderId,
     key: string,
     model: string,
     baseUrl?: string,
   ) {
-    setProviders((prev) =>
-      prev.map((p) =>
-        p.id === id
-          ? {
-              ...p,
-              defaultModel: model,
-              maskedKey: key,
-              baseUrl: baseUrl ?? p.baseUrl,
-              connected: key.trim().length > 0 || id === "custom",
-              lastChecked: "Salvo agora no Windows Credential Manager",
-            }
-          : p,
-      ),
-    );
+    // Só envia para o Cofre do Windows se o usuário digitou uma nova chave (não a versão mascarada)
+    let vaultResult: ProviderVaultStatus | null = null;
+    if (!key.includes("•")) {
+      vaultResult = await invoke<ProviderVaultStatus>("save_ai_key", {
+        providerId: id,
+        apiKey: key.trim(),
+      });
+    }
+
+    setProviders((prev) => {
+      const updated = prev.map((p) => {
+        if (p.id !== id) return p;
+        return {
+          ...p,
+          defaultModel: model,
+          baseUrl: baseUrl ?? p.baseUrl,
+          connected: vaultResult ? vaultResult.hasKey : p.connected,
+          maskedKey: vaultResult ? vaultResult.maskedKey : p.maskedKey,
+          lastChecked: "Salvo no Windows Credential Manager",
+        };
+      });
+      persistNonSecretPrefs(id, updated);
+      return updated;
+    });
   }
 
   return (
@@ -205,7 +252,6 @@ export default function App() {
             viewMode={viewMode}
             pollInterval={pollInterval}
             telemetry={telemetry}
-            powerPlanOverride={powerPlanOverride}
             guidedActions={GUIDED_ACTIONS}
             onStartGuidedChat={handleStartGuidedChat}
           />
@@ -214,11 +260,10 @@ export default function App() {
         {activeTab === "ai" && (
           <AiSpecialistView
             initialPrompt={guidedPrompt}
-            activeModelName={activeProvider.defaultModel}
-            proposal={proposal}
-            onApproveProposal={handleApproveProposal}
-            onDeclineProposal={handleDeclineProposal}
-            onGoToAudit={() => setActiveTab("audit")}
+            onConsumeInitialPrompt={() => setGuidedPrompt(undefined)}
+            activeProvider={activeProvider}
+            autoSnapshot={autoSnapshot}
+            onGoToSettings={() => setActiveTab("preferences")}
           />
         )}
 
@@ -238,10 +283,12 @@ export default function App() {
             activeProviderId={activeProviderId}
             defaultViewMode={viewMode}
             pollInterval={pollInterval}
-            onSelectProvider={setActiveProviderId}
+            autoSnapshot={autoSnapshot}
+            onSelectProvider={handleSelectProvider}
             onSaveProvider={handleSaveProvider}
             onChangeDefaultViewMode={setViewMode}
             onChangePollInterval={setPollInterval}
+            onChangeAutoSnapshot={setAutoSnapshot}
           />
         )}
       </main>

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { IndustrialSwitch } from "../components/ui/IndustrialSwitch";
 import { SectionRule } from "../components/ui/SectionRule";
 import type {
@@ -8,20 +9,28 @@ import type {
   ViewMode,
 } from "../types/system";
 
+interface AiTestResult {
+  ok: boolean;
+  latencyMs: number;
+  message: string;
+}
+
 interface PreferencesViewProps {
   providers: AiProviderConfig[];
   activeProviderId: ProviderId;
   defaultViewMode: ViewMode;
   pollInterval: PollIntervalLabel;
+  autoSnapshot: boolean;
   onSelectProvider: (id: ProviderId) => void;
   onSaveProvider: (
     id: ProviderId,
     key: string,
     model: string,
     baseUrl?: string,
-  ) => void;
+  ) => Promise<void>;
   onChangeDefaultViewMode: (mode: ViewMode) => void;
   onChangePollInterval: (next: PollIntervalLabel) => void;
+  onChangeAutoSnapshot: (next: boolean) => void;
 }
 
 const POLL_INTERVALS: PollIntervalLabel[] = ["1.0s", "2.0s", "5.0s"];
@@ -31,10 +40,12 @@ export function PreferencesView({
   activeProviderId,
   defaultViewMode,
   pollInterval,
+  autoSnapshot,
   onSelectProvider,
   onSaveProvider,
   onChangeDefaultViewMode,
   onChangePollInterval,
+  onChangeAutoSnapshot,
 }: PreferencesViewProps) {
   const activeProvider =
     providers.find((p) => p.id === activeProviderId) ?? providers[0];
@@ -43,12 +54,19 @@ export function PreferencesView({
   const [modelDraft, setModelDraft] = useState(activeProvider.defaultModel);
   const [baseUrlDraft, setBaseUrlDraft] = useState(activeProvider.baseUrl ?? "");
   const [showKey, setShowKey] = useState(false);
-  const [testState, setTestState] = useState<"idle" | "testing" | "ok">("idle");
-  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [testState, setTestState] = useState<"idle" | "testing" | "ok" | "error">("idle");
+  const [feedback, setFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
 
-  const [autoSnapshot, setAutoSnapshot] = useState(true);
   const [autoRestorePoint, setAutoRestorePoint] = useState(true);
   const [startInTray, setStartInTray] = useState(false);
+
+  // Sincroniza o draft quando o cofre carrega do Rust
+  useEffect(() => {
+    setKeyDraft(activeProvider.maskedKey);
+    setModelDraft(activeProvider.defaultModel);
+    setBaseUrlDraft(activeProvider.baseUrl ?? "");
+  }, [activeProvider.id, activeProvider.maskedKey, activeProvider.defaultModel, activeProvider.baseUrl]);
 
   function handleProviderChange(nextId: ProviderId) {
     const found = providers.find((p) => p.id === nextId);
@@ -59,24 +77,57 @@ export function PreferencesView({
     setBaseUrlDraft(found.baseUrl ?? "");
     setShowKey(false);
     setTestState("idle");
-    setSaveFeedback(null);
+    setFeedback(null);
   }
 
-  function handleTestConnection() {
+  async function handleTestConnection() {
     setTestState("testing");
-    window.setTimeout(() => {
-      setTestState("ok");
-    }, 650);
+    setFeedback({ text: "Testando conexão real com o provedor..." });
+    try {
+      const result = await invoke<AiTestResult>("test_ai_connection", {
+        providerId: activeProvider.id,
+        model: modelDraft,
+        baseUrl: baseUrlDraft || null,
+        apiKeyOverride:
+          keyDraft.trim() && !keyDraft.includes("•") ? keyDraft.trim() : null,
+      });
+      if (result.ok) {
+        setTestState("ok");
+        setFeedback({ text: result.message });
+      } else {
+        setTestState("error");
+        setFeedback({ text: result.message, isError: true });
+      }
+    } catch (err) {
+      setTestState("error");
+      setFeedback({
+        text: err instanceof Error ? err.message : String(err),
+        isError: true,
+      });
+    }
   }
 
-  function handleSave() {
-    onSaveProvider(
-      activeProvider.id,
-      keyDraft,
-      modelDraft,
-      baseUrlDraft || undefined,
-    );
-    setSaveFeedback("Chave salva com segurança no Cofre do Windows.");
+  async function handleSave() {
+    setIsSaving(true);
+    setFeedback(null);
+    try {
+      await onSaveProvider(
+        activeProvider.id,
+        keyDraft,
+        modelDraft,
+        baseUrlDraft || undefined,
+      );
+      setFeedback({
+        text: "Salvo com segurança no Windows Credential Manager.",
+      });
+    } catch (err) {
+      setFeedback({
+        text: err instanceof Error ? err.message : String(err),
+        isError: true,
+      });
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   function cycleInterval() {
@@ -140,14 +191,14 @@ export function PreferencesView({
                 )}
               </div>
               <p className="mt-1.5 text-xs leading-[18px] text-ink-secondary">
-                Exibe voltagem, clocks, PIDs de processos e saúde SMART (estilo
-                CPU-Z / HWInfo).
+                Exibe voltagem, clocks, PIDs de processos e detalhes técnicos
+                (estilo CPU-Z / HWInfo).
               </p>
             </button>
           </div>
         </section>
 
-        {/* SEÇÃO 2: Inteligência Artificial (BYOK) em linha direta */}
+        {/* SEÇÃO 2: Inteligência Artificial (BYOK) conectada ao Windows Credential Manager */}
         <section className="space-y-4">
           <SectionRule />
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -155,7 +206,9 @@ export function PreferencesView({
               Inteligência artificial (sua chave — BYOK)
             </span>
             <span className="tabular-metrics text-[11px] text-kaiju-blue">
-              • Protegida no Cofre do Windows
+              {activeProvider.connected
+                ? "• Chave salva no Cofre do Windows"
+                : "• Protegida no Cofre do Windows"}
             </span>
           </div>
 
@@ -169,7 +222,7 @@ export function PreferencesView({
             >
               {providers.map((p) => (
                 <option key={p.id} value={p.id} className="bg-surface">
-                  {p.name}
+                  {p.name} {p.connected ? "•" : ""}
                 </option>
               ))}
             </select>
@@ -180,7 +233,7 @@ export function PreferencesView({
               value={modelDraft}
               onChange={(e) => {
                 setModelDraft(e.target.value);
-                setSaveFeedback(null);
+                setFeedback(null);
               }}
               className="tabular-metrics h-10 rounded-[6px] border border-hairline bg-surface px-3.5 text-xs text-ink-primary focus:border-kaiju-blue focus:outline-none md:col-span-3"
             >
@@ -198,9 +251,13 @@ export function PreferencesView({
                 value={keyDraft}
                 onChange={(e) => {
                   setKeyDraft(e.target.value);
-                  setSaveFeedback(null);
+                  setFeedback(null);
                 }}
-                placeholder="Cole sua chave de API..."
+                placeholder={
+                  activeProvider.id === "custom"
+                    ? "Opcional para Ollama local"
+                    : "Cole sua chave de API..."
+                }
                 className="tabular-metrics w-full bg-transparent text-xs text-ink-primary placeholder:text-ink-tertiary focus:outline-none"
               />
               <button
@@ -216,9 +273,10 @@ export function PreferencesView({
             <button
               type="button"
               onClick={handleSave}
-              className="h-10 cursor-pointer rounded-[6px] bg-ink-primary px-4 text-xs font-semibold text-canvas transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue md:col-span-2"
+              disabled={isSaving}
+              className="h-10 cursor-pointer rounded-[6px] bg-ink-primary px-4 text-xs font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue md:col-span-2"
             >
-              Salvar
+              {isSaving ? "Salvando..." : "Salvar"}
             </button>
           </div>
 
@@ -233,15 +291,19 @@ export function PreferencesView({
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="tabular-metrics text-[11px] text-ink-tertiary">
-              {saveFeedback
-                ? saveFeedback
-                : testState === "testing"
-                  ? "Testando conexão com o provedor..."
+            <span
+              className={`tabular-metrics text-[11px] ${
+                feedback?.isError
+                  ? "text-signal-danger"
                   : testState === "ok"
-                    ? "Conexão validada com sucesso (latência 290ms)"
-                    : activeProvider.lastChecked ??
-                      "Suas chaves nunca são salvas em texto puro."}
+                    ? "text-kaiju-blue"
+                    : "text-ink-tertiary"
+              }`}
+            >
+              {feedback
+                ? feedback.text
+                : activeProvider.lastChecked ??
+                  "Suas chaves ficam salvas no Cofre de Credenciais do Windows, nunca em texto puro."}
             </span>
 
             <button
@@ -274,7 +336,7 @@ export function PreferencesView({
               </div>
               <IndustrialSwitch
                 checked={autoSnapshot}
-                onChange={setAutoSnapshot}
+                onChange={onChangeAutoSnapshot}
                 label="Anexar dados do PC automaticamente no Chat"
               />
             </div>
@@ -319,7 +381,8 @@ export function PreferencesView({
                   Manter leve na bandeja do Windows
                 </p>
                 <p className="text-[11px] text-ink-secondary">
-                  Monitora temperaturas em segundo plano usando menos de 30 MB
+                  Monitora temperaturas em segundo plano usando o mínimo de
+                  memória
                 </p>
               </div>
               <IndustrialSwitch

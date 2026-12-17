@@ -56,6 +56,7 @@ export default function App() {
   const telemetry = useSystemTelemetry(pollInterval);
 
   const [guidedPrompt, setGuidedPrompt] = useState<string | undefined>(undefined);
+  const [settingsFocusProvider, setSettingsFocusProvider] = useState<ProviderId | null>(null);
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>(INITIAL_AUDIT_ENTRIES);
   const [lastRestorePoint, setLastRestorePoint] = useState("Hoje, 19:40");
 
@@ -205,6 +206,43 @@ export default function App() {
     persistNonSecretPrefs(id, providers);
   }
 
+  function handleSelectProviderModel(id: ProviderId, model: string) {
+    setActiveProviderId(id);
+    setProviders((prev) => {
+      const updated = prev.map((p) =>
+        p.id === id ? { ...p, defaultModel: model } : p,
+      );
+      persistNonSecretPrefs(id, updated);
+      return updated;
+    });
+  }
+
+  async function handleRemoveProviderKey(id: ProviderId) {
+    const vaultResult = await invoke<ProviderVaultStatus>("save_ai_key", {
+      providerId: id,
+      apiKey: "",
+    });
+    setProviders((prev) =>
+      prev.map((p) =>
+        p.id === id
+          ? {
+              ...p,
+              connected: vaultResult.hasKey,
+              maskedKey: vaultResult.maskedKey,
+              lastChecked: undefined,
+            }
+          : p,
+      ),
+    );
+  }
+
+  function handleGoToSettings(providerId?: ProviderId) {
+    if (providerId) {
+      setSettingsFocusProvider(providerId);
+    }
+    setActiveTab("preferences");
+  }
+
   function handleUpdateProviderModels(id: ProviderId, models: string[]) {
     setProviders((prev) =>
       prev.map((p) =>
@@ -274,9 +312,12 @@ export default function App() {
           <AiSpecialistView
             initialPrompt={guidedPrompt}
             onConsumeInitialPrompt={() => setGuidedPrompt(undefined)}
+            providers={providers}
             activeProvider={activeProvider}
+            onSelectProviderModel={handleSelectProviderModel}
+            onUpdateProviderModels={handleUpdateProviderModels}
             autoSnapshot={autoSnapshot}
-            onGoToSettings={() => setActiveTab("preferences")}
+            onGoToSettings={handleGoToSettings}
           />
         )}
 
@@ -294,11 +335,14 @@ export default function App() {
           <PreferencesView
             providers={providers}
             activeProviderId={activeProviderId}
+            initialExpandedProviderId={settingsFocusProvider}
+            onConsumeInitialExpanded={() => setSettingsFocusProvider(null)}
             defaultViewMode={viewMode}
             pollInterval={pollInterval}
             autoSnapshot={autoSnapshot}
             onSelectProvider={handleSelectProvider}
             onSaveProvider={handleSaveProvider}
+            onRemoveProviderKey={handleRemoveProviderKey}
             onUpdateProviderModels={handleUpdateProviderModels}
             onChangeDefaultViewMode={setViewMode}
             onChangePollInterval={setPollInterval}

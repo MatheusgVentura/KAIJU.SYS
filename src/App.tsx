@@ -69,6 +69,10 @@ export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>("simple");
   const [pollInterval, setPollInterval] = useState<PollIntervalLabel>("1.0s");
   const [autoSnapshot, setAutoSnapshot] = useState(true);
+  const [minimizeToTray, setMinimizeToTray] = useState<boolean>(() => {
+    const saved = window.localStorage.getItem("kaiju-minimize-tray");
+    return saved === null ? true : saved === "true";
+  });
   const telemetry = useSystemTelemetry(pollInterval);
 
   const [guidedPrompt, setGuidedPrompt] = useState<string | undefined>(undefined);
@@ -139,6 +143,13 @@ export default function App() {
     root.classList.toggle("dark", theme === "dark");
     window.localStorage.setItem("kaiju-theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    window.localStorage.setItem("kaiju-minimize-tray", String(minimizeToTray));
+    invoke("set_minimize_to_tray", { enabled: minimizeToTray }).catch(() => {
+      // Preview web fora do Tauri
+    });
+  }, [minimizeToTray]);
 
   function persistNonSecretPrefs(
     nextActiveId: ProviderId,
@@ -377,6 +388,7 @@ export default function App() {
             defaultViewMode={viewMode}
             pollInterval={pollInterval}
             autoSnapshot={autoSnapshot}
+            minimizeToTray={minimizeToTray}
             onSelectProvider={handleSelectProvider}
             onSaveProvider={handleSaveProvider}
             onRemoveProviderKey={handleRemoveProviderKey}
@@ -384,6 +396,7 @@ export default function App() {
             onChangeDefaultViewMode={setViewMode}
             onChangePollInterval={setPollInterval}
             onChangeAutoSnapshot={setAutoSnapshot}
+            onChangeMinimizeToTray={setMinimizeToTray}
           />
         )}
       </main>

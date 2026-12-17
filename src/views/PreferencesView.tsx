@@ -36,6 +36,8 @@ interface PreferencesViewProps {
   onChangePollInterval: (interval: PollInterval) => void;
   autoSnapshot: boolean;
   onChangeAutoSnapshot: (value: boolean) => void;
+  minimizeToTray: boolean;
+  onChangeMinimizeToTray: (value: boolean) => void;
 }
 
 const POLL_INTERVALS: PollInterval[] = ["1.0s", "2.0s", "5.0s"];
@@ -88,6 +90,8 @@ export function PreferencesView({
   onChangePollInterval,
   autoSnapshot,
   onChangeAutoSnapshot,
+  minimizeToTray,
+  onChangeMinimizeToTray,
 }: PreferencesViewProps) {
   const [expandedId, setExpandedId] = useState<ProviderId | null>(
     initialExpandedProviderId ?? activeProviderId,
@@ -105,7 +109,6 @@ export function PreferencesView({
   const [feedback, setFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
 
   const [autoRestorePoint, setAutoRestorePoint] = useState(true);
-  const [startInTray, setStartInTray] = useState(true);
 
   useEffect(() => {
     if (initialExpandedProviderId) {
@@ -649,8 +652,8 @@ export function PreferencesView({
                 </p>
               </div>
               <IndustrialSwitch
-                checked={startInTray}
-                onChange={setStartInTray}
+                checked={minimizeToTray}
+                onChange={onChangeMinimizeToTray}
                 label="Manter leve na bandeja do Windows"
               />
             </div>

@@ -12,7 +12,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/Licen%C3%A7a-MIT-00F0FF?style=flat-square" alt="Licença MIT" /></a>
   <img src="https://img.shields.io/badge/Plataforma-Windows-0D1015?style=flat-square&logo=windows" alt="Windows" />
   <img src="https://img.shields.io/badge/Stack-Tauri%20v2%20%7C%20React%20%7C%20Rust-131820?style=flat-square" alt="Stack" />
-  <img src="https://img.shields.io/badge/Status-Em%20Desenvolvimento-00E599?style=flat-square" alt="Em Desenvolvimento" />
+  <img src="https://img.shields.io/badge/Vers%C3%A3o-v0.1.0-38E8FF?style=flat-square" alt="v0.1.0" />
 </p>
 
 ---
@@ -37,14 +37,35 @@ O **KAIJU.SYS** é um aplicativo desktop open-source para Windows que une duas c
 
 ---
 
+## Como Executar e Gerar o Instalador
+
+### Pré-requisitos
+- [Node.js 20+](https://nodejs.org/)
+- [Rust (rustup + cargo)](https://rustup.rs/)
+- Windows 10/11 com WebView2 (já incluso no Windows moderno)
+
+### Desenvolvimento
+```bash
+npm install
+npm run tauri dev
+```
+
+### Build de Produção (`.exe` NSIS e `.msi`)
+```bash
+npm run tauri build
+```
+Os instaladores são gerados em `src-tauri/target/release/bundle/nsis/` e `src-tauri/target/release/bundle/msi/`.
+
+---
+
 ## Roadmap
 
 - [x] **Etapa 0 — Fundação do Repositório:** blueprint, identidade visual, licença MIT e guia de contribuição.
-- [ ] **Fase 1 — Fundação & Estética:** app Tauri v2 + React + Tailwind, tema KAIJU.SYS, ícones oficiais e navegação base.
-- [ ] **Fase 2 — Telemetria Real:** coleta em tempo real de CPU, GPU, RAM, discos, sensores, processos e inicialização.
-- [ ] **Fase 3 — Motor de IA (BYOK) & Chat:** configuração segura de provedores + chat guiado com contexto real do hardware.
-- [ ] **Fase 4 — Ações Aprováveis, Logs & Rollback:** catálogo de otimizações seguras, executor PowerShell revisável, auditoria em SQLite e reversão com 1 clique.
-- [ ] **Fase 5 — Polimento & Build:** bandeja do sistema (system tray) e instalador Windows (`.msi` / `.exe`).
+- [x] **Fase 1 — Fundação & Estética:** app Tauri v2 + React + Tailwind v4, tema KAIJU.SYS (Dark & Light), janela frameless autoral e ícones oficiais.
+- [x] **Fase 2 — Telemetria Real:** coleta nativa em Rust de CPU (`GetSystemTimes`), GPU (NVIDIA/WMI), RAM, discos, plano de energia e processos.
+- [x] **Fase 3 — Motor de IA (BYOK) & Chat:** cofre multi-chave no Windows Credential Manager, busca dinâmica de modelos, histórico com pastas no Kaiju articulado e seletor flutuante no chat.
+- [x] **Fase 4 — Ações Aprováveis, Logs & Rollback:** catálogo de otimizações seguras em Rust, executor PowerShell revisável, Action Cards no chat, auditoria em SQLite local, rollback em 1 clique e Ponto de Restauração.
+- [x] **Fase 5 — Polimento & Build:** bandeja do sistema (system tray), otimização de release (`LTO` + `strip`) e instaladores Windows (`.exe` / `.msi`).
 
 ---
 

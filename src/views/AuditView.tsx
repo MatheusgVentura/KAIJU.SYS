@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
+  Loader2,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -15,8 +16,8 @@ interface AuditViewProps {
   viewMode: ViewMode;
   entries: AuditEntry[];
   lastRestorePoint: string;
-  onRevertEntry: (id: string) => void;
-  onCreateRestorePoint: () => void;
+  onRevertEntry: (id: string) => Promise<{ ok: boolean; message: string }>;
+  onCreateRestorePoint: () => Promise<{ ok: boolean; message: string }>;
 }
 
 const FILTERS: AuditFilter[] = ["Todas", "Aplicadas", "Revertidas", "Recusadas"];
@@ -31,7 +32,11 @@ export function AuditView({
   const [filter, setFilter] = useState<AuditFilter>("Todas");
   const [query, setQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [restoreFeedback, setRestoreFeedback] = useState(false);
+  const [revertingId, setRevertingId] = useState<string | null>(null);
+  const [creatingRestore, setCreatingRestore] = useState(false);
+  const [banner, setBanner] = useState<{ text: string; isError?: boolean } | null>(
+    null,
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -51,10 +56,36 @@ export function AuditView({
     });
   }, [entries, filter, query]);
 
-  function handleRestorePointClick() {
-    onCreateRestorePoint();
-    setRestoreFeedback(true);
-    window.setTimeout(() => setRestoreFeedback(false), 2000);
+  async function handleRestorePointClick() {
+    setCreatingRestore(true);
+    setBanner(null);
+    try {
+      const res = await onCreateRestorePoint();
+      setBanner({ text: res.message, isError: !res.ok });
+    } catch (err) {
+      setBanner({
+        text: err instanceof Error ? err.message : String(err),
+        isError: true,
+      });
+    } finally {
+      setCreatingRestore(false);
+    }
+  }
+
+  async function handleRevertClick(id: string) {
+    setRevertingId(id);
+    setBanner(null);
+    try {
+      const res = await onRevertEntry(id);
+      setBanner({ text: res.message, isError: !res.ok });
+    } catch (err) {
+      setBanner({
+        text: err instanceof Error ? err.message : String(err),
+        isError: true,
+      });
+    } finally {
+      setRevertingId(null);
+    }
   }
 
   return (
@@ -67,20 +98,25 @@ export function AuditView({
               Histórico de alterações
             </h1>
             <p className="text-[13px] text-ink-secondary">
-              Tudo o que foi feito no seu PC fica salvo aqui para você desfazer
-              em 1 clique.
+              Tudo o que foi feito no seu PC fica salvo em SQLite local para
+              você desfazer em 1 clique.
             </p>
           </div>
 
           <div className="flex flex-col items-end gap-1.5">
             <button
               type="button"
-              onClick={handleRestorePointClick}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-[6px] border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink-primary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
+              onClick={() => void handleRestorePointClick()}
+              disabled={creatingRestore}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-[6px] border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink-primary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
             >
-              <ShieldCheck className="h-3.5 w-3.5 text-kaiju-blue" />
-              {restoreFeedback
-                ? "Ponto salvo!"
+              {creatingRestore ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-kaiju-blue" />
+              ) : (
+                <ShieldCheck className="h-3.5 w-3.5 text-kaiju-blue" />
+              )}
+              {creatingRestore
+                ? "Criando ponto..."
                 : "Criar ponto de restauração"}
             </button>
             <span className="tabular-metrics text-[10px] text-ink-tertiary">
@@ -89,49 +125,69 @@ export function AuditView({
           </div>
         </header>
 
+        {banner && (
+          <div
+            className={`rounded-[6px] border px-4 py-2.5 text-xs ${
+              banner.isError
+                ? "border-signal-danger/45 bg-surface text-signal-danger"
+                : "border-kaiju-blue/45 bg-surface text-kaiju-blue"
+            }`}
+          >
+            {banner.text}
+          </div>
+        )}
+
         {/* Barra única de filtros + busca discreta */}
         <div className="space-y-3.5">
           <SectionRule />
           <div className="flex flex-wrap items-center justify-between gap-4 pt-0.5">
-          <div className="flex items-center gap-5">
-            {FILTERS.map((item) => {
-              const isActive = filter === item;
-              return (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setFilter(item)}
-                  className={`cursor-pointer text-xs transition-colors ${
-                    isActive
-                      ? "font-semibold text-ink-primary"
-                      : "text-ink-secondary hover:text-ink-primary"
-                  }`}
-                >
-                  {item}
-                </button>
-              );
-            })}
-          </div>
+            <div className="flex items-center gap-5">
+              {FILTERS.map((item) => {
+                const isActive = filter === item;
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => setFilter(item)}
+                    className={`cursor-pointer text-xs transition-colors ${
+                      isActive
+                        ? "font-semibold text-ink-primary"
+                        : "text-ink-secondary hover:text-ink-primary"
+                    }`}
+                  >
+                    {item}
+                  </button>
+                );
+              })}
+            </div>
 
-          <div className="flex h-8 w-56 items-center gap-2 rounded-[6px] border border-hairline bg-surface px-2.5 focus-within:border-kaiju-blue">
-            <Search className="h-3.5 w-3.5 shrink-0 text-ink-tertiary" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar alteração..."
-              className="w-full bg-transparent text-xs text-ink-primary placeholder:text-ink-tertiary focus:outline-none"
-            />
-          </div>
+            <div className="flex h-8 w-56 items-center gap-2 rounded-[6px] border border-hairline bg-surface px-2.5 focus-within:border-kaiju-blue">
+              <Search className="h-3.5 w-3.5 shrink-0 text-ink-tertiary" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Buscar alteração..."
+                className="w-full bg-transparent text-xs text-ink-primary placeholder:text-ink-tertiary focus:outline-none"
+              />
+            </div>
           </div>
         </div>
 
-        {/* Linha do Tempo limpa e intuitiva */}
+        {/* Linha do Tempo real (SQLite) */}
         {filtered.length === 0 ? (
-          <div className="py-16 text-center">
-            <p className="text-sm text-ink-secondary">
-              Nenhuma alteração encontrada para este filtro.
+          <div className="space-y-1.5 py-16 text-center">
+            <p className="text-sm font-medium text-ink-secondary">
+              {entries.length === 0
+                ? "Nenhuma alteração registrada ainda."
+                : "Nenhuma alteração encontrada para este filtro."}
             </p>
+            {entries.length === 0 && (
+              <p className="text-xs text-ink-tertiary">
+                Quando você aprovar ou recusar uma otimização no Especialista
+                IA, o registro completo aparecerá aqui.
+              </p>
+            )}
           </div>
         ) : (
           <ol className="relative space-y-0">
@@ -140,6 +196,8 @@ export function AuditView({
                 expandedId === entry.id || viewMode === "technical";
               const isLast = idx === filtered.length - 1;
               const isApplied = entry.status === "Aplicada";
+              const isError = entry.status === "Erro";
+              const isReverting = revertingId === entry.id;
 
               return (
                 <li
@@ -158,7 +216,11 @@ export function AuditView({
                   <div className="relative z-10 mt-1.5 flex shrink-0 flex-col items-center">
                     <span
                       className={`h-[11px] w-[11px] rounded-full border-2 border-canvas ${
-                        isApplied ? "bg-kaiju-blue" : "bg-ink-tertiary"
+                        isError
+                          ? "bg-signal-danger"
+                          : isApplied
+                            ? "bg-kaiju-blue"
+                            : "bg-ink-tertiary"
                       }`}
                     />
                   </div>
@@ -185,14 +247,25 @@ export function AuditView({
                         {isApplied && entry.reversible ? (
                           <button
                             type="button"
-                            onClick={() => onRevertEntry(entry.id)}
-                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[5px] border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
+                            onClick={() => void handleRevertClick(entry.id)}
+                            disabled={isReverting}
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[5px] border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
                           >
-                            <RotateCcw className="h-3 w-3" />
-                            Desfazer
+                            {isReverting ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <RotateCcw className="h-3 w-3" />
+                            )}
+                            {isReverting ? "Desfazendo..." : "Desfazer"}
                           </button>
                         ) : (
-                          <span className="text-[11px] text-ink-tertiary">
+                          <span
+                            className={`text-[11px] ${
+                              isError
+                                ? "font-medium text-signal-danger"
+                                : "text-ink-tertiary"
+                            }`}
+                          >
                             {entry.status === "Aplicada"
                               ? "Concluída"
                               : entry.status}
@@ -201,7 +274,7 @@ export function AuditView({
                       </div>
                     </div>
 
-                    {/* Botão discreto para detalhes técnicos (só abre se quiser!) */}
+                    {/* Botão discreto para detalhes técnicos */}
                     {viewMode === "simple" && (
                       <button
                         type="button"
@@ -222,13 +295,18 @@ export function AuditView({
                     )}
 
                     {isExpanded && (
-                      <div className="mt-2.5 space-y-1 rounded-[5px] border border-hairline bg-surface px-3.5 py-2.5">
-                        <p className="tabular-metrics text-[11px] text-ink-primary">
+                      <div className="mt-2.5 space-y-1.5 rounded-[5px] border border-hairline bg-surface px-3.5 py-2.5">
+                        <p className="tabular-metrics break-all text-[11px] text-ink-primary">
                           $ {entry.command}
                         </p>
-                        <p className="tabular-metrics text-[11px] text-ink-secondary">
+                        <p className="tabular-metrics whitespace-pre-line text-[11px] text-ink-secondary">
                           {entry.stdout}
                         </p>
+                        {entry.rollbackNote && (
+                          <p className="pt-1 text-[11px] text-ink-tertiary">
+                            {entry.rollbackNote}
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>

@@ -24,10 +24,16 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { ActionProposalCard } from "../components/ui/ActionProposalCard";
 import { KaijuLogoMark } from "../components/ui/KaijuLogoMark";
 import { KaijuMouthPanel } from "../components/ui/KaijuMouthPanel";
 import { ModelPickerPopover } from "../components/ui/ModelPickerPopover";
-import type { AiProviderConfig, ProviderId } from "../types/system";
+import type {
+  AiProviderConfig,
+  AuditEntry,
+  ProposedActionItem,
+  ProviderId,
+} from "../types/system";
 import { formatRelativeTime } from "../utils/relativeTime";
 
 interface AiChatResponse {
@@ -35,6 +41,13 @@ interface AiChatResponse {
   latencyMs: number;
   modelUsed: string;
   snapshotAttached: boolean;
+  proposedActions?: ProposedActionItem[];
+}
+
+interface ActionExecutionResult {
+  ok: boolean;
+  message: string;
+  entry: AuditEntry;
 }
 
 interface ThinkingStep {
@@ -52,6 +65,7 @@ interface ChatMessage {
   isThinking?: boolean;
   isStreaming?: boolean;
   isError?: boolean;
+  proposedActions?: ProposedActionItem[];
 }
 
 interface ChatThread {
@@ -76,6 +90,7 @@ interface AiSpecialistViewProps {
   onUpdateProviderModels: (providerId: ProviderId, models: string[]) => void;
   autoSnapshot: boolean;
   onGoToSettings: (providerId?: ProviderId) => void;
+  onAuditEntryRecorded: (entry: AuditEntry) => void;
 }
 
 const THREADS_KEY = "kaiju-chat-threads-v1";
@@ -133,6 +148,7 @@ export function AiSpecialistView({
   onUpdateProviderModels,
   autoSnapshot,
   onGoToSettings,
+  onAuditEntryRecorded,
 }: AiSpecialistViewProps) {
   const [threads, setThreads] = useState<ChatThread[]>(loadThreads);
   const [folders, setFolders] = useState<ChatFolder[]>(loadFolders);
@@ -436,6 +452,9 @@ export function AiSpecialistView({
       const elapsedSec = Math.max(1, Math.round(response.latencyMs / 1000));
       const words = response.reply.split(" ");
       let cursor = 0;
+      const incomingActions: ProposedActionItem[] = (
+        response.proposedActions ?? []
+      ).map((a) => ({ ...a, status: "pending" }));
 
       updateThreadMessages(currentId, (prev) =>
         prev.map((m) =>
@@ -445,6 +464,7 @@ export function AiSpecialistView({
                 isThinking: false,
                 isStreaming: true,
                 thinkingSeconds: elapsedSec,
+                proposedActions: incomingActions,
                 thinkingSteps: (m.thinkingSteps ?? []).map((s) => ({
                   ...s,
                   done: true,
@@ -516,6 +536,77 @@ export function AiSpecialistView({
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       void sendPrompt(input);
+    }
+  }
+
+  function updateActionStatus(
+    msgId: string,
+    actionId: string,
+    patch: Partial<ProposedActionItem>,
+  ) {
+    if (!activeThreadId) return;
+    updateThreadMessages(activeThreadId, (prev) =>
+      prev.map((m) => {
+        if (m.id !== msgId || !m.proposedActions) return m;
+        return {
+          ...m,
+          proposedActions: m.proposedActions.map((a) =>
+            a.id === actionId ? { ...a, ...patch } : a,
+          ),
+        };
+      }),
+    );
+  }
+
+  async function handleApproveAction(
+    msgId: string,
+    action: ProposedActionItem,
+  ) {
+    updateActionStatus(msgId, action.id, { status: "running" });
+    try {
+      const result = await invoke<ActionExecutionResult>(
+        "execute_approved_action",
+        {
+          req: {
+            actionKind: action.actionKind,
+            title: action.title,
+            origin: action.origin,
+            technicalCommand: action.technicalCommand,
+            params: action.params ?? null,
+            rollbackCommand: action.rollbackCommand ?? null,
+          },
+        },
+      );
+      onAuditEntryRecorded(result.entry);
+      updateActionStatus(msgId, action.id, {
+        status: result.ok ? "approved" : "error",
+        resultMessage: result.message,
+      });
+    } catch (err) {
+      updateActionStatus(msgId, action.id, {
+        status: "error",
+        resultMessage: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  async function handleDeclineAction(
+    msgId: string,
+    action: ProposedActionItem,
+  ) {
+    updateActionStatus(msgId, action.id, { status: "declined" });
+    try {
+      const entry = await invoke<AuditEntry>("reject_proposed_action", {
+        req: {
+          actionKind: action.actionKind,
+          title: action.title,
+          origin: action.origin,
+          technicalCommand: action.technicalCommand,
+        },
+      });
+      onAuditEntryRecorded(entry);
+    } catch {
+      /* mantém estado recusado na UI */
     }
   }
 
@@ -986,6 +1077,27 @@ export function AiSpecialistView({
                         </div>
                       )
                     )}
+
+                    {!msg.isThinking &&
+                      !msg.isStreaming &&
+                      !msg.isError &&
+                      msg.proposedActions &&
+                      msg.proposedActions.length > 0 && (
+                        <div className="space-y-2.5">
+                          {msg.proposedActions.map((action) => (
+                            <ActionProposalCard
+                              key={action.id}
+                              action={action}
+                              onApprove={(a) =>
+                                void handleApproveAction(msg.id, a)
+                              }
+                              onDecline={(a) =>
+                                void handleDeclineAction(msg.id, a)
+                              }
+                            />
+                          ))}
+                        </div>
+                      )}
 
                     {!msg.isThinking && !msg.isStreaming && !msg.isError && msg.content && (
                       <div className="flex items-center gap-3 pt-0.5 text-ink-tertiary">

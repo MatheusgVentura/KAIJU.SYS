@@ -4,7 +4,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { TopNav, type ThemeMode } from "./components/layout/TopNav";
 import {
   GUIDED_ACTIONS,
-  INITIAL_AUDIT_ENTRIES,
   INITIAL_PROVIDERS,
 } from "./data/mockSystem";
 import { useSystemTelemetry } from "./hooks/useSystemTelemetry";
@@ -25,6 +24,23 @@ interface ProviderVaultStatus {
   providerId: string;
   hasKey: boolean;
   maskedKey: string;
+}
+
+interface AuditStateResponse {
+  entries: AuditEntry[];
+  lastRestorePoint: string | null;
+  dbPath: string;
+}
+
+interface ActionExecutionResult {
+  ok: boolean;
+  message: string;
+  entry: AuditEntry;
+}
+
+interface RestorePointResult {
+  execution: ActionExecutionResult;
+  lastRestorePoint: string | null;
 }
 
 const PREFS_STORAGE_KEY = "kaiju-ai-prefs";
@@ -57,8 +73,8 @@ export default function App() {
 
   const [guidedPrompt, setGuidedPrompt] = useState<string | undefined>(undefined);
   const [settingsFocusProvider, setSettingsFocusProvider] = useState<ProviderId | null>(null);
-  const [auditEntries, setAuditEntries] = useState<AuditEntry[]>(INITIAL_AUDIT_ENTRIES);
-  const [lastRestorePoint, setLastRestorePoint] = useState("Hoje, 19:40");
+  const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
+  const [lastRestorePoint, setLastRestorePoint] = useState("Ainda não criado");
 
   const storedPrefs = loadStoredAiPrefs();
   const [activeProviderId, setActiveProviderId] = useState<ProviderId>(
@@ -99,6 +115,19 @@ export default function App() {
       .catch(() => {
         // Preview web fora do Tauri
       });
+
+    invoke<AuditStateResponse>("get_audit_state")
+      .then((state) => {
+        if (!mounted) return;
+        setAuditEntries(state.entries);
+        if (state.lastRestorePoint) {
+          setLastRestorePoint(state.lastRestorePoint);
+        }
+      })
+      .catch(() => {
+        // Preview web fora do Tauri
+      });
+
     return () => {
       mounted = false;
     };
@@ -178,27 +207,34 @@ export default function App() {
     setActiveTab("ai");
   }
 
-  function handleRevertEntry(id: string) {
-    setAuditEntries((prev) =>
-      prev.map((entry) =>
-        entry.id === id
-          ? {
-              ...entry,
-              status: "Revertida",
-              reversible: false,
-              summary: `${entry.summary} • Revertida com sucesso`,
-            }
-          : entry,
-      ),
-    );
+  function handleAuditEntryRecorded(entry: AuditEntry) {
+    setAuditEntries((prev) => [entry, ...prev.filter((e) => e.id !== entry.id)]);
   }
 
-  function handleCreateRestorePoint() {
-    const now = new Date().toLocaleTimeString("pt-BR", {
-      hour: "2-digit",
-      minute: "2-digit",
+  async function handleRevertEntry(
+    id: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const result = await invoke<ActionExecutionResult>("rollback_audit_entry", {
+      entryId: id,
     });
-    setLastRestorePoint(`Hoje, ${now}`);
+    setAuditEntries((prev) =>
+      prev.map((entry) => (entry.id === id ? result.entry : entry)),
+    );
+    return { ok: result.ok, message: result.message };
+  }
+
+  async function handleCreateRestorePoint(): Promise<{
+    ok: boolean;
+    message: string;
+  }> {
+    const res = await invoke<RestorePointResult>(
+      "create_windows_restore_point",
+    );
+    handleAuditEntryRecorded(res.execution.entry);
+    if (res.lastRestorePoint) {
+      setLastRestorePoint(res.lastRestorePoint);
+    }
+    return { ok: res.execution.ok, message: res.execution.message };
   }
 
   function handleSelectProvider(id: ProviderId) {
@@ -318,6 +354,7 @@ export default function App() {
             onUpdateProviderModels={handleUpdateProviderModels}
             autoSnapshot={autoSnapshot}
             onGoToSettings={handleGoToSettings}
+            onAuditEntryRecorded={handleAuditEntryRecorded}
           />
         )}
 

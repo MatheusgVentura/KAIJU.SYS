@@ -45,14 +45,31 @@ export interface OptimizationProposal {
   status: ProposalStatus;
 }
 
+export interface ProposedActionItem {
+  id: string;
+  actionKind: string;
+  title: string;
+  risk: string;
+  reversible: boolean;
+  humanImpact: string;
+  technicalCommand: string;
+  origin: string;
+  params?: Record<string, unknown> | null;
+  rollbackCommand?: string | null;
+  status?: "pending" | "running" | "approved" | "declined" | "error";
+  resultMessage?: string;
+}
+
 export interface AuditEntry {
   id: string;
   time: string;
+  createdAt?: string;
   title: string;
   summary: string;
-  origin: "Catálogo Rust" | "PowerShell";
-  status: "Aplicada" | "Revertida" | "Recusada";
+  origin: "Catálogo Rust" | "PowerShell" | string;
+  status: "Aplicada" | "Revertida" | "Recusada" | "Erro";
   reversible: boolean;
+  actionKind?: string;
   command: string;
   stdout: string;
   rollbackNote: string;

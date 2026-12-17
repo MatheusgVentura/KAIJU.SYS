@@ -676,14 +676,21 @@ export function AiSpecialistView({
                               [folder.id]: !prev[folder.id],
                             }))
                           }
+                          aria-expanded={!isCollapsed}
                           className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
                         >
-                          {isCollapsed ? (
-                            <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-                          ) : (
-                            <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                          )}
-                          <Folder className="h-3.5 w-3.5 shrink-0 text-kaiju-blue/80" />
+                          <ChevronRight
+                            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ease-out ${
+                              isCollapsed ? "rotate-0" : "rotate-90"
+                            }`}
+                          />
+                          <Folder
+                            className={`h-3.5 w-3.5 shrink-0 transition-colors duration-200 ${
+                              isCollapsed
+                                ? "text-kaiju-blue/65"
+                                : "text-kaiju-blue"
+                            }`}
+                          />
                           <span className="truncate font-medium">
                             {folder.name}
                           </span>
@@ -712,17 +719,29 @@ export function AiSpecialistView({
                         </div>
                       </div>
 
-                      {!isCollapsed && (
-                        <div className="ml-3 space-y-0.5 border-l border-hairline pl-2">
-                          {folderThreads.length === 0 ? (
-                            <p className="px-2 py-1 text-[11px] text-ink-tertiary">
-                              Pasta vazia
-                            </p>
-                          ) : (
-                            folderThreads.map(renderThreadItem)
-                          )}
+                      <div
+                        className={`grid transition-[grid-template-rows,opacity] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          isCollapsed
+                            ? "grid-rows-[0fr] opacity-0"
+                            : "grid-rows-[1fr] opacity-100"
+                        }`}
+                      >
+                        <div className="overflow-hidden">
+                          <div
+                            className={`ml-3 space-y-0.5 border-l border-hairline pl-2 pt-0.5 pb-1 transition-transform duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                              isCollapsed ? "-translate-y-1" : "translate-y-0"
+                            }`}
+                          >
+                            {folderThreads.length === 0 ? (
+                              <p className="px-2 py-1 text-[11px] text-ink-tertiary">
+                                Pasta vazia
+                              </p>
+                            ) : (
+                              folderThreads.map(renderThreadItem)
+                            )}
+                          </div>
                         </div>
-                      )}
+                      </div>
                     </div>
                   );
                 })}

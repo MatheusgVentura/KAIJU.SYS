@@ -322,7 +322,7 @@ export function HealthView({
             ref={processListRef}
             className={`divide-y divide-hairline-soft overscroll-contain pr-1.5 ${
               showAllProcesses
-                ? "min-h-0 flex-1 overflow-y-auto scroll-smooth pb-3"
+                ? "min-h-0 flex-1 overflow-y-auto pb-3"
                 : "overflow-hidden"
             }`}
             style={

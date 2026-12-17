@@ -25,7 +25,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { KaijuJawTrigger } from "../components/ui/KaijuJawTrigger";
+import { KaijuMouthPanel } from "../components/ui/KaijuMouthPanel";
 import type { AiProviderConfig } from "../types/system";
 import { formatRelativeTime } from "../utils/relativeTime";
 
@@ -600,38 +600,14 @@ export function AiSpecialistView({
 
   return (
     <div className="flex flex-1 overflow-hidden bg-canvas">
-      {/* Rail autoral do Kaiju Articulado (gatilho do histórico/pastas) */}
-      <div className="flex w-[72px] shrink-0 flex-col items-center border-r border-hairline/80 bg-surface/55 py-3">
-        <KaijuJawTrigger
-          open={sidebarOpen}
-          onClick={() => setSidebarOpen((v) => !v)}
-          threadCount={threads.length}
-        />
-
-        <div className="my-2.5 h-px w-8 bg-hairline" />
-
-        <button
-          type="button"
-          onClick={() => handleNewChat(null)}
-          title="Nova conversa"
-          aria-label="Nova conversa"
-          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-[6px] border border-hairline bg-canvas text-ink-secondary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue"
-        >
-          <Plus className="h-4 w-4" />
-        </button>
-      </div>
-
-      {/* Painel retrátil de Histórico e Pastas — desliza sincronizado com a mandíbula */}
-      <aside
-        aria-hidden={!sidebarOpen}
-        className={`shrink-0 overflow-hidden bg-surface transition-[width,opacity,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          sidebarOpen
-            ? "w-[256px] border-r border-hairline opacity-100"
-            : "w-0 border-r-0 border-transparent opacity-0 pointer-events-none"
-        }`}
+      {/* Coluna autoral esquerda: Kaiju grandão cuja boca abre para revelar conversas e pastas */}
+      <KaijuMouthPanel
+        open={sidebarOpen}
+        onToggle={() => setSidebarOpen((v) => !v)}
+        threadCount={threads.length}
+        folderCount={folders.length}
       >
-        <div className="flex h-full w-[256px] flex-col">
-          <div className="flex items-center gap-2 border-b border-hairline px-3 py-3">
+        <div className="flex items-center gap-2 border-b border-hairline/70 px-3.5 py-3">
             <button
               type="button"
               onClick={() => handleNewChat(null)}
@@ -789,8 +765,7 @@ export function AiSpecialistView({
               )}
             </div>
           </div>
-        </div>
-      </aside>
+      </KaijuMouthPanel>
 
       {/* Área principal da conversa */}
       <div className="relative flex flex-1 flex-col overflow-hidden">

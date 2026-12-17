@@ -18,7 +18,6 @@ import {
   FolderPlus,
   Loader2,
   MessageSquare,
-  PanelLeft,
   Pencil,
   Plus,
   Sparkles,
@@ -26,6 +25,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { KaijuJawTrigger } from "../components/ui/KaijuJawTrigger";
 import type { AiProviderConfig } from "../types/system";
 import { formatRelativeTime } from "../utils/relativeTime";
 
@@ -132,7 +132,7 @@ export function AiSpecialistView({
   const [activeThreadId, setActiveThreadId] = useState<string | null>(
     () => loadThreads()[0]?.id ?? null,
   );
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
@@ -600,9 +600,37 @@ export function AiSpecialistView({
 
   return (
     <div className="flex flex-1 overflow-hidden bg-canvas">
-      {/* Painel retrátil de Histórico e Pastas */}
-      {sidebarOpen && (
-        <aside className="flex w-[256px] shrink-0 flex-col border-r border-hairline bg-surface">
+      {/* Rail autoral do Kaiju Articulado (gatilho do histórico/pastas) */}
+      <div className="flex w-[72px] shrink-0 flex-col items-center border-r border-hairline/80 bg-surface/55 py-3">
+        <KaijuJawTrigger
+          open={sidebarOpen}
+          onClick={() => setSidebarOpen((v) => !v)}
+          threadCount={threads.length}
+        />
+
+        <div className="my-2.5 h-px w-8 bg-hairline" />
+
+        <button
+          type="button"
+          onClick={() => handleNewChat(null)}
+          title="Nova conversa"
+          aria-label="Nova conversa"
+          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-[6px] border border-hairline bg-canvas text-ink-secondary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue"
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Painel retrátil de Histórico e Pastas — desliza sincronizado com a mandíbula */}
+      <aside
+        aria-hidden={!sidebarOpen}
+        className={`shrink-0 overflow-hidden bg-surface transition-[width,opacity,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          sidebarOpen
+            ? "w-[256px] border-r border-hairline opacity-100"
+            : "w-0 border-r-0 border-transparent opacity-0 pointer-events-none"
+        }`}
+      >
+        <div className="flex h-full w-[256px] flex-col">
           <div className="flex items-center gap-2 border-b border-hairline px-3 py-3">
             <button
               type="button"
@@ -761,21 +789,11 @@ export function AiSpecialistView({
               )}
             </div>
           </div>
-        </aside>
-      )}
+        </div>
+      </aside>
 
       {/* Área principal da conversa */}
       <div className="relative flex flex-1 flex-col overflow-hidden">
-        {/* Botão discreto para recolher/abrir histórico */}
-        <button
-          type="button"
-          onClick={() => setSidebarOpen((v) => !v)}
-          title={sidebarOpen ? "Recolher histórico" : "Abrir histórico e pastas"}
-          className="absolute top-3.5 left-4 z-20 flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] text-ink-tertiary transition-colors hover:bg-elevated hover:text-ink-primary"
-        >
-          <PanelLeft className="h-4 w-4" />
-        </button>
-
         {/* Fluxo de conversa */}
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto flex w-full max-w-[820px] flex-col gap-7 px-10 pt-10 pb-10">

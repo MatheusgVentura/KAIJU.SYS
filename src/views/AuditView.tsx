@@ -92,38 +92,57 @@ export function AuditView({
     <div className="flex-1 overflow-y-auto bg-canvas">
       <div className="mx-auto flex w-full max-w-[820px] flex-col gap-7 px-8 py-10">
         {/* Cabeçalho enxuto e humano */}
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
-              Histórico de alterações
-            </h1>
-            <p className="text-[13px] text-ink-secondary">
-              Tudo o que foi feito no seu PC fica salvo em SQLite local para
-              você desfazer em 1 clique.
-            </p>
+        <header className="space-y-1.5">
+          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
+            Histórico de alterações
+          </h1>
+          <p className="text-[13px] text-ink-secondary">
+            Tudo o que foi feito no seu PC fica salvo em SQLite local para você
+            desfazer em 1 clique.
+          </p>
+        </header>
+
+        {/* Faixa estruturada de Ponto de Restauração do Windows */}
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-[8px] border border-hairline bg-surface/70 px-5 py-4">
+          <div className="flex items-start gap-3.5">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] border border-hairline bg-canvas">
+              <ShieldCheck className="h-4 w-4 text-kaiju-blue" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-[13px] font-semibold text-ink-primary">
+                Ponto de restauração do Windows
+              </p>
+              <p className="text-xs text-ink-secondary">
+                Último ponto salvo:{" "}
+                <span
+                  className={`tabular-metrics font-medium ${
+                    lastRestorePoint === "Ainda não criado"
+                      ? "text-ink-primary"
+                      : "text-kaiju-blue"
+                  }`}
+                >
+                  {lastRestorePoint}
+                </span>
+              </p>
+            </div>
           </div>
 
-          <div className="flex flex-col items-end gap-1.5">
-            <button
-              type="button"
-              onClick={() => void handleRestorePointClick()}
-              disabled={creatingRestore}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-[6px] border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink-primary transition-colors hover:border-kaiju-blue hover:text-kaiju-blue disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
-            >
-              {creatingRestore ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-kaiju-blue" />
-              ) : (
-                <ShieldCheck className="h-3.5 w-3.5 text-kaiju-blue" />
-              )}
-              {creatingRestore
-                ? "Criando ponto..."
-                : "Criar ponto de restauração"}
-            </button>
-            <span className="tabular-metrics text-[10px] text-ink-tertiary">
-              Último ponto do Windows: {lastRestorePoint}
-            </span>
-          </div>
-        </header>
+          <button
+            type="button"
+            onClick={() => void handleRestorePointClick()}
+            disabled={creatingRestore}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-[6px] bg-ink-primary px-4 py-2 text-xs font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaiju-blue"
+          >
+            {creatingRestore ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <ShieldCheck className="h-3.5 w-3.5" />
+            )}
+            {creatingRestore
+              ? "Criando ponto..."
+              : "Criar ponto de restauração"}
+          </button>
+        </div>
 
         {banner && (
           <div
